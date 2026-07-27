@@ -1,0 +1,38 @@
+# 本地开发环境 — MariaDB + Redis
+# 启动: docker-compose up -d
+# 停止: docker-compose down
+# 清空数据重新来: docker-compose down -v
+
+services:
+  mariadb:
+    image: mariadb:10.11
+    container_name: ssc-mariadb
+    ports:
+      - "3307:3306"  # 本机 3307 → 容器内 3306（避免和你已有的 MySQL 冲突）
+    environment:
+      MARIADB_ROOT_PASSWORD: root123
+      MARIADB_DATABASE: smart_supply_chain
+    volumes:
+      - mariadb_data:/var/lib/mysql
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "mariadb-admin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: ssc-redis
+    ports:
+      - "6379:6379"
+    command: redis-server --requirepass root123
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "root123", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  mariadb_data:

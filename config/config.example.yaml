@@ -1,0 +1,36 @@
+server:
+  port: 8080
+  mode: debug
+
+database:
+  host: 127.0.0.1
+  port: 3306
+  user: root
+  password: ""
+  dbname: smart_supply_chain
+  charset: utf8mb4
+  max-idle-conns: 10
+  max-open-conns: 100
+  conn-max-lifetime: 3600
+
+redis:
+  host: 127.0.0.1
+  port: 6379
+  password: ""
+  db: 0
+  pool-size: 10
+  min-idle-conns: 5
+
+captcha:
+  type: math
+  enabled: true
+
+token:
+  header: "Authorization"
+  secret: "your-jwt-secret-here"
+  expire-time: 30
+
+user:
+  password:
+    max-retry-count: 5
+    lock-time: 10
