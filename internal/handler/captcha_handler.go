@@ -10,13 +10,18 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// CaptchaService 验证码服务接口（方便测试时 mock）
+type CaptchaService interface {
+	Generate() (string, string, error)
+}
+
 // CaptchaHandler 验证码请求处理器
 type CaptchaHandler struct {
-	captchaService interface{ Generate() (string, string, error) }
+	captchaService CaptchaService
 }
 
 // NewCaptchaHandler 创建验证码处理器
-func NewCaptchaHandler(svc interface{ Generate() (string, string, error) }) *CaptchaHandler {
+func NewCaptchaHandler(svc CaptchaService) *CaptchaHandler {
 	return &CaptchaHandler{captchaService: svc}
 }
 
