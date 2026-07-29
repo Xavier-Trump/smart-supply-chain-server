@@ -12,11 +12,6 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-// UserRepoInterface 定义 LoginService 对用户仓库的依赖接口，便于单元测试 mock
-type UserRepoInterface interface {
-	GetByUserName(userName string) (*model.SysUser, error)
-}
-
 // LoginService 登录业务逻辑
 type LoginService struct {
 	userRepo    UserRepoInterface

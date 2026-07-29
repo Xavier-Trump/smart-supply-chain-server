@@ -1,6 +1,8 @@
 # Day 1 单元测试报告
 
 > 测试执行时间：2026-07-29 | 测试框架：Go 标准 testing | Go 版本：1.26.5
+>
+> **注意：此报告为历史快照。Day 2 新增的测试详见 `测试报告-Day2.md`。**
 
 ## 测试概览
 
@@ -171,13 +173,16 @@ go test ./internal/service/ -v
 
 ## 待补充
 
-以下模块暂未覆盖，后续阶段补充：
+以下模块已在新一阶段完成覆盖，详见 `测试报告-Day2.md`：
 
-| 模块 | 状态 | 计划 |
-|------|------|------|
-| `pkg/excel/` | 无测试 | Day 2.5 完成后补充导入导出测试 |
-| `internal/handler/user_handler.go` | 无测试 | Day 2 用户管理 CRUD 完成后补充 |
-| `internal/handler/dept_handler.go` | 无测试 | Day 2.7 完成后补充 |
-| `internal/service/user_service.go` | 无测试 | Day 2 进行中 |
-| `internal/service/dept_service.go` | 无测试 | Day 2.7 进行中 |
-| `internal/middleware/permission.go` | 无测试 | Day 2.4 完成后补充 |
+| 模块 | 状态 | 覆盖情况 |
+|------|------|----------|
+| `pkg/excel/` | ✅ 已覆盖 | 8 用例，见 Day 2 报告 |
+| `pkg/utils/conv/` | ✅ 已覆盖 | 11 用例，见 Day 2 报告 |
+| `internal/middleware/permission.go` | ✅ 已覆盖 | 8 用例，见 Day 2 报告 |
+| `internal/service/user_service.go` | ✅ 已覆盖 | 25 用例，见 Day 2 报告 |
+| `internal/service/dept_service.go` | ✅ 已覆盖 | 13 用例，见 Day 2 报告 |
+| `internal/handler/user_handler.go` | ✅ 已覆盖 | 16 用例，见 Day 2 报告 |
+| `internal/handler/dept_handler.go` | ✅ 已覆盖 | 13 用例，见 Day 2 报告 |
+
+> **全部 Day 2 待补充模块均已完成。** `go test ./... -count=1 -short` 总计 200+ 用例，全部通过。

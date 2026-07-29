@@ -8,14 +8,26 @@ import (
 
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/config"
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/model"
+	"github.com/Xavier-Trump/smart-supply-chain-server/internal/repository"
 	"github.com/alicebob/miniredis/v2"
 	goredis "github.com/redis/go-redis/v9"
 	"golang.org/x/crypto/bcrypt"
 )
 
-// fakeUserRepo 是 UserRepoInterface 的 mock 实现
+// fakeUserRepo 是 UserRepoInterface 的 mock 实现，仅实现 LoginService 所需的方法
 type fakeUserRepo struct {
 	getByUserNameFunc func(userName string) (*model.SysUser, error)
+	getByIDFunc            func(userID int64) (*model.SysUser, error)
+	listFn                 func(page, pageSize int, filter repository.UserFilter) ([]model.SysUser, int64, error)
+	listAllFn              func(filter repository.UserFilter) ([]model.SysUser, error)
+	checkUserNameUniqueFn  func(userName string, excludeUserID int64) (*model.SysUser, error)
+	checkPhoneUniqueFn     func(phonenumber string, excludeUserID int64) (*model.SysUser, error)
+	checkEmailUniqueFn     func(email string, excludeUserID int64) (*model.SysUser, error)
+	insertFn               func(user *model.SysUser) error
+	updateFn               func(user *model.SysUser) error
+	deleteByIDsFn          func(userIDs []int64) error
+	resetPasswordFn        func(userID int64, newPassword string) error
+	updateStatusFn         func(userID int64, status string) error
 }
 
 func (f *fakeUserRepo) GetByUserName(userName string) (*model.SysUser, error) {
@@ -23,6 +35,51 @@ func (f *fakeUserRepo) GetByUserName(userName string) (*model.SysUser, error) {
 		return f.getByUserNameFunc(userName)
 	}
 	return nil, fmt.Errorf("not implemented")
+}
+
+func (f *fakeUserRepo) GetByID(userID int64) (*model.SysUser, error) {
+	if f.getByIDFunc != nil { return f.getByIDFunc(userID) }
+	return nil, fmt.Errorf("not implemented")
+}
+func (f *fakeUserRepo) List(page, pageSize int, filter repository.UserFilter) ([]model.SysUser, int64, error) {
+	if f.listFn != nil { return f.listFn(page, pageSize, filter) }
+	return nil, 0, nil
+}
+func (f *fakeUserRepo) ListAll(filter repository.UserFilter) ([]model.SysUser, error) {
+	if f.listAllFn != nil { return f.listAllFn(filter) }
+	return nil, nil
+}
+func (f *fakeUserRepo) CheckUserNameUnique(userName string, excludeUserID int64) (*model.SysUser, error) {
+	if f.checkUserNameUniqueFn != nil { return f.checkUserNameUniqueFn(userName, excludeUserID) }
+	return nil, nil
+}
+func (f *fakeUserRepo) CheckPhoneUnique(phonenumber string, excludeUserID int64) (*model.SysUser, error) {
+	if f.checkPhoneUniqueFn != nil { return f.checkPhoneUniqueFn(phonenumber, excludeUserID) }
+	return nil, nil
+}
+func (f *fakeUserRepo) CheckEmailUnique(email string, excludeUserID int64) (*model.SysUser, error) {
+	if f.checkEmailUniqueFn != nil { return f.checkEmailUniqueFn(email, excludeUserID) }
+	return nil, nil
+}
+func (f *fakeUserRepo) Insert(user *model.SysUser) error {
+	if f.insertFn != nil { return f.insertFn(user) }
+	return nil
+}
+func (f *fakeUserRepo) Update(user *model.SysUser) error {
+	if f.updateFn != nil { return f.updateFn(user) }
+	return nil
+}
+func (f *fakeUserRepo) DeleteByIDs(userIDs []int64) error {
+	if f.deleteByIDsFn != nil { return f.deleteByIDsFn(userIDs) }
+	return nil
+}
+func (f *fakeUserRepo) ResetPassword(userID int64, newPassword string) error {
+	if f.resetPasswordFn != nil { return f.resetPasswordFn(userID, newPassword) }
+	return nil
+}
+func (f *fakeUserRepo) UpdateStatus(userID int64, status string) error {
+	if f.updateStatusFn != nil { return f.updateStatusFn(userID, status) }
+	return nil
 }
 
 // newTestRedisClient 启动 miniredis 并返回 go-redis client + teardown 函数

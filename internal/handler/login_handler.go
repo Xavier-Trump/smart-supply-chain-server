@@ -1,22 +1,27 @@
 package handler
 
 import (
+	"context"
 	"log"
 	"net/http"
 
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/model"
-	"github.com/Xavier-Trump/smart-supply-chain-server/internal/service"
 	"github.com/Xavier-Trump/smart-supply-chain-server/pkg/response"
 	"github.com/gin-gonic/gin"
 )
 
+// LoginService 登录服务接口（方便测试时 mock）
+type LoginService interface {
+	Login(ctx context.Context, body *model.LoginBody, ipaddr string) (string, error)
+}
+
 // LoginHandler 登录请求处理器
 type LoginHandler struct {
-	loginSvc *service.LoginService
+	loginSvc LoginService
 }
 
 // NewLoginHandler 创建登录处理器
-func NewLoginHandler(loginSvc *service.LoginService) *LoginHandler {
+func NewLoginHandler(loginSvc LoginService) *LoginHandler {
 	return &LoginHandler{loginSvc: loginSvc}
 }
 

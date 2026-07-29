@@ -32,7 +32,7 @@ func main() {
 	if err := database.Init(config.Cfg.Database); err != nil {
 		log.Fatalf("数据库初始化失败: %v", err)
 	}
-	if err := database.DB.AutoMigrate(&model.SysUser{}); err != nil {
+	if err := database.DB.AutoMigrate(&model.SysUser{}, &model.SysDept{}); err != nil {
 		log.Fatalf("数据库迁移失败: %v", err)
 	}
 
@@ -48,6 +48,11 @@ func main() {
 
 	// 初始化仓库和服务
 	userRepo := repository.NewUserRepo(database.DB)
+	userSvc := service.NewUserService(userRepo)
+	userHandler := handler.NewUserHandler(userSvc)
+	deptRepo := repository.NewDeptRepo(database.DB)
+	deptSvc := service.NewDeptService(deptRepo)
+	deptHandler := handler.NewDeptHandler(deptSvc)
 	tokenSvc := service.NewTokenService(redis.Client)
 	loginSvc := service.NewLoginService(userRepo, tokenSvc, redis.Client)
 	loginHandler := handler.NewLoginHandler(loginSvc)
@@ -68,9 +73,24 @@ func main() {
 	// 需认证路由组
 	auth := r.Group("")
 	auth.Use(authMiddleware.RequireAuth)
-	// 后续受保护的路由注册在 auth 上，例如:
-	// auth.GET("/system/user/list", userHandler.List)
-	_ = auth
+	auth.GET("/system/user/list", middleware.RequirePermission("system:user:list"), userHandler.List)
+	auth.POST("/system/user", middleware.RequirePermission("system:user:add"), userHandler.Add)
+	auth.PUT("/system/user", middleware.RequirePermission("system:user:edit"), userHandler.Edit)
+	auth.PUT("/system/user/resetPwd", middleware.RequirePermission("system:user:resetPwd"), userHandler.ResetPwd)
+	auth.PUT("/system/user/changeStatus", middleware.RequirePermission("system:user:edit"), userHandler.ChangeStatus)
+	auth.POST("/system/user/export", middleware.RequirePermission("system:user:export"), userHandler.Export)
+	auth.POST("/system/user/importData", middleware.RequirePermission("system:user:import"), userHandler.ImportData)
+	auth.POST("/system/user/importTemplate", middleware.RequirePermission("system:user:import"), userHandler.ImportTemplate)
+	auth.GET("/system/user/:userId", middleware.RequirePermission("system:user:query"), userHandler.GetInfo)
+	auth.GET("/system/user/", middleware.RequirePermission("system:user:query"), userHandler.GetInfo)
+	auth.DELETE("/system/user/:userIds", middleware.RequirePermission("system:user:remove"), userHandler.Remove)
+	auth.GET("/system/dept/list", middleware.RequirePermission("system:dept:list"), deptHandler.List)
+	auth.GET("/system/dept/treeselect", middleware.RequirePermission("system:dept:list"), deptHandler.TreeSelect)
+	auth.GET("/system/dept/list/exclude/:deptId", middleware.RequirePermission("system:dept:list"), deptHandler.ExcludeChild)
+	auth.GET("/system/dept/:deptId", middleware.RequirePermission("system:dept:query"), deptHandler.GetInfo)
+	auth.POST("/system/dept", middleware.RequirePermission("system:dept:add"), deptHandler.Add)
+	auth.PUT("/system/dept", middleware.RequirePermission("system:dept:edit"), deptHandler.Edit)
+	auth.DELETE("/system/dept/:deptId", middleware.RequirePermission("system:dept:remove"), deptHandler.Remove)
 
 	// 启动服务
 	r.Run(fmt.Sprintf(":%d", config.Cfg.Server.Port))
