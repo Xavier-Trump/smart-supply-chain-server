@@ -6,19 +6,26 @@ import (
 	"strings"
 
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/config"
+	"github.com/Xavier-Trump/smart-supply-chain-server/internal/model"
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/service"
 	"github.com/Xavier-Trump/smart-supply-chain-server/pkg/response"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 )
 
+// TokenProvider 定义 TokenService 对认证中间件暴露的接口
+type TokenProvider interface {
+	GetLoginUser(tokenUUID string) (*model.LoginUser, error)
+	RefreshToken(tokenUUID string)
+}
+
 // AuthMiddleware JWT 认证中间件
 type AuthMiddleware struct {
-	tokenSvc *service.TokenService
+	tokenSvc TokenProvider
 }
 
 // NewAuthMiddleware 创建认证中间件
-func NewAuthMiddleware(tokenSvc *service.TokenService) *AuthMiddleware {
+func NewAuthMiddleware(tokenSvc TokenProvider) *AuthMiddleware {
 	return &AuthMiddleware{tokenSvc: tokenSvc}
 }
 

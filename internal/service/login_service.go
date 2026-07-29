@@ -8,21 +8,25 @@ import (
 
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/config"
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/model"
-	"github.com/Xavier-Trump/smart-supply-chain-server/internal/repository"
 	goredis "github.com/redis/go-redis/v9"
 	"golang.org/x/crypto/bcrypt"
 )
 
+// UserRepoInterface 定义 LoginService 对用户仓库的依赖接口，便于单元测试 mock
+type UserRepoInterface interface {
+	GetByUserName(userName string) (*model.SysUser, error)
+}
+
 // LoginService 登录业务逻辑
 type LoginService struct {
-	userRepo    *repository.UserRepo
+	userRepo    UserRepoInterface
 	tokenSvc    *TokenService
 	redisClient *goredis.Client
 }
 
 // NewLoginService 创建登录服务
 func NewLoginService(
-	userRepo *repository.UserRepo,
+	userRepo UserRepoInterface,
 	tokenSvc *TokenService,
 	redisClient *goredis.Client,
 ) *LoginService {

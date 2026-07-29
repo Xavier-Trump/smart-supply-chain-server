@@ -31,6 +31,22 @@ type LoginClaims struct {
 	jwt.RegisteredClaims
 }
 
+// ParseToken 解析 JWT 字符串并返回 claims，供测试和中间件使用
+func (s *TokenService) ParseToken(jwtStr string) (*LoginClaims, error) {
+	token, err := jwt.ParseWithClaims(jwtStr, &LoginClaims{},
+		func(token *jwt.Token) (interface{}, error) {
+			return []byte(config.Cfg.Token.Secret), nil
+		})
+	if err != nil || !token.Valid {
+		return nil, fmt.Errorf("无效的令牌: %w", err)
+	}
+	claims, ok := token.Claims.(*LoginClaims)
+	if !ok {
+		return nil, fmt.Errorf("无效的令牌载荷")
+	}
+	return claims, nil
+}
+
 // CreateToken 生成 JWT 并将会话信息存入 Redis
 func (s *TokenService) CreateToken(loginUser *model.LoginUser) (string, error) {
 	// 生成 UUID 作为会话标识
