@@ -32,7 +32,12 @@ func main() {
 	if err := database.Init(config.Cfg.Database); err != nil {
 		log.Fatalf("数据库初始化失败: %v", err)
 	}
-	if err := database.DB.AutoMigrate(&model.SysUser{}, &model.SysDept{}); err != nil {
+	if err := database.DB.AutoMigrate(
+			&model.SysUser{}, &model.SysDept{},
+			&model.SysRole{}, &model.SysUserRole{}, &model.SysRoleMenu{}, &model.SysRoleDept{},
+			&model.SysMenu{},
+			&model.SysPost{}, &model.SysUserPost{},
+		); err != nil {
 		log.Fatalf("数据库迁移失败: %v", err)
 	}
 
@@ -53,8 +58,17 @@ func main() {
 	deptRepo := repository.NewDeptRepo(database.DB)
 	deptSvc := service.NewDeptService(deptRepo)
 	deptHandler := handler.NewDeptHandler(deptSvc)
+	roleRepo := repository.NewRoleRepo(database.DB)
+	roleSvc := service.NewRoleService(roleRepo)
+	roleHandler := handler.NewRoleHandler(roleSvc, userSvc, deptSvc)
+	menuRepo := repository.NewMenuRepo(database.DB)
+	menuSvc := service.NewMenuService(menuRepo)
+	menuHandler := handler.NewMenuHandler(menuSvc)
+	postRepo := repository.NewPostRepo(database.DB)
+	postSvc := service.NewPostService(postRepo)
+	postHandler := handler.NewPostHandler(postSvc)
 	tokenSvc := service.NewTokenService(redis.Client)
-	loginSvc := service.NewLoginService(userRepo, tokenSvc, redis.Client)
+	loginSvc := service.NewLoginService(userRepo, tokenSvc, redis.Client, roleRepo, menuRepo)
 	loginHandler := handler.NewLoginHandler(loginSvc)
 
 	// 初始化认证中间件
@@ -91,6 +105,35 @@ func main() {
 	auth.POST("/system/dept", middleware.RequirePermission("system:dept:add"), deptHandler.Add)
 	auth.PUT("/system/dept", middleware.RequirePermission("system:dept:edit"), deptHandler.Edit)
 	auth.DELETE("/system/dept/:deptId", middleware.RequirePermission("system:dept:remove"), deptHandler.Remove)
+	auth.GET("/system/role/list", middleware.RequirePermission("system:role:list"), roleHandler.List)
+	auth.GET("/system/role/optionselect", middleware.RequirePermission("system:role:query"), roleHandler.OptionSelect)
+	auth.GET("/system/role/deptTree/:roleId", middleware.RequirePermission("system:role:query"), roleHandler.DeptTree)
+	auth.GET("/system/role/authUser/allocatedList", middleware.RequirePermission("system:role:list"), roleHandler.AllocatedList)
+	auth.GET("/system/role/authUser/unallocatedList", middleware.RequirePermission("system:role:list"), roleHandler.UnallocatedList)
+	auth.GET("/system/role/:roleId", middleware.RequirePermission("system:role:query"), roleHandler.GetInfo)
+	auth.POST("/system/role", middleware.RequirePermission("system:role:add"), roleHandler.Add)
+	auth.PUT("/system/role", middleware.RequirePermission("system:role:edit"), roleHandler.Edit)
+	auth.PUT("/system/role/dataScope", middleware.RequirePermission("system:role:edit"), roleHandler.DataScope)
+	auth.PUT("/system/role/changeStatus", middleware.RequirePermission("system:role:edit"), roleHandler.ChangeStatus)
+	auth.PUT("/system/role/authUser/cancel", middleware.RequirePermission("system:role:edit"), roleHandler.CancelAuthUser)
+	auth.PUT("/system/role/authUser/cancelAll", middleware.RequirePermission("system:role:edit"), roleHandler.CancelAuthUserAll)
+	auth.PUT("/system/role/authUser/selectAll", middleware.RequirePermission("system:role:edit"), roleHandler.SelectAuthUserAll)
+	auth.DELETE("/system/role/:roleIds", middleware.RequirePermission("system:role:remove"), roleHandler.Remove)
+	auth.POST("/system/role/export", middleware.RequirePermission("system:role:export"), roleHandler.Export)
+	auth.GET("/system/menu/list", middleware.RequirePermission("system:menu:list"), menuHandler.List)
+	auth.GET("/system/menu/treeselect", menuHandler.TreeSelect)
+	auth.GET("/system/menu/roleMenuTreeselect/:roleId", middleware.RequirePermission("system:role:query"), menuHandler.RoleMenuTreeSelect)
+	auth.GET("/system/menu/:menuId", middleware.RequirePermission("system:menu:query"), menuHandler.GetInfo)
+	auth.POST("/system/menu", middleware.RequirePermission("system:menu:add"), menuHandler.Add)
+	auth.PUT("/system/menu", middleware.RequirePermission("system:menu:edit"), menuHandler.Edit)
+	auth.DELETE("/system/menu/:menuId", middleware.RequirePermission("system:menu:remove"), menuHandler.Remove)
+	auth.GET("/system/post/list", middleware.RequirePermission("system:post:list"), postHandler.List)
+	auth.GET("/system/post/optionselect", postHandler.OptionSelect)
+	auth.GET("/system/post/:postId", middleware.RequirePermission("system:post:query"), postHandler.GetInfo)
+	auth.POST("/system/post", middleware.RequirePermission("system:post:add"), postHandler.Add)
+	auth.PUT("/system/post", middleware.RequirePermission("system:post:edit"), postHandler.Edit)
+	auth.DELETE("/system/post/:postIds", middleware.RequirePermission("system:post:remove"), postHandler.Remove)
+	auth.POST("/system/post/export", middleware.RequirePermission("system:post:export"), postHandler.Export)
 
 	// 启动服务
 	r.Run(fmt.Sprintf(":%d", config.Cfg.Server.Port))

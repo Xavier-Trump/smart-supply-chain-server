@@ -27,7 +27,9 @@ type fakeUserRepo struct {
 	updateFn               func(user *model.SysUser) error
 	deleteByIDsFn          func(userIDs []int64) error
 	resetPasswordFn        func(userID int64, newPassword string) error
-	updateStatusFn         func(userID int64, status string) error
+	updateStatusFn                  func(userID int64, status string) error
+	listAllocatedByRoleFn           func(roleID int64, filter repository.UserFilter) ([]model.SysUser, int64, error)
+	listUnallocatedByRoleFn         func(roleID int64, filter repository.UserFilter) ([]model.SysUser, int64, error)
 }
 
 func (f *fakeUserRepo) GetByUserName(userName string) (*model.SysUser, error) {
@@ -140,7 +142,7 @@ func TestCaptchaValidation_MissingParams(t *testing.T) {
 	defer cleanup()
 
 	tokenSvc := NewTokenService(redisClient)
-	svc := NewLoginService(&fakeUserRepo{}, tokenSvc, redisClient)
+	svc := NewLoginService(&fakeUserRepo{}, tokenSvc, redisClient, nil, nil)
 
 	for i, b := range bodys {
 		_, err := svc.Login(context.Background(), b, "127.0.0.1")
@@ -158,7 +160,7 @@ func TestCaptchaValidation_Expired(t *testing.T) {
 	defer cleanup()
 
 	tokenSvc := NewTokenService(redisClient)
-	svc := NewLoginService(&fakeUserRepo{}, tokenSvc, redisClient)
+	svc := NewLoginService(&fakeUserRepo{}, tokenSvc, redisClient, nil, nil)
 
 	body := &model.LoginBody{
 		Username: "admin", Password: "pwd", Code: "abcd", UUID: "no-such-key",
@@ -180,7 +182,7 @@ func TestCaptchaValidation_WrongCode(t *testing.T) {
 	redisClient.Set(context.Background(), "captcha_codes:uuid-ok", "ABCD", 2*time.Minute)
 
 	tokenSvc := NewTokenService(redisClient)
-	svc := NewLoginService(&fakeUserRepo{}, tokenSvc, redisClient)
+	svc := NewLoginService(&fakeUserRepo{}, tokenSvc, redisClient, nil, nil)
 
 	body := &model.LoginBody{
 		Username: "admin", Password: "pwd", Code: "1234", UUID: "uuid-ok",
@@ -216,7 +218,7 @@ func TestCaptchaValidation_CaseInsensitiveMatch(t *testing.T) {
 	}
 
 	tokenSvc := NewTokenService(redisClient)
-	svc := NewLoginService(repo, tokenSvc, redisClient)
+	svc := NewLoginService(repo, tokenSvc, redisClient, nil, nil)
 
 	// 小写输入应通过验证码
 	body := &model.LoginBody{
@@ -250,7 +252,7 @@ func TestLogin_UserNotFound(t *testing.T) {
 	}
 
 	tokenSvc := NewTokenService(redisClient)
-	svc := NewLoginService(repo, tokenSvc, redisClient)
+	svc := NewLoginService(repo, tokenSvc, redisClient, nil, nil)
 
 	body := &model.LoginBody{Username: "ghost", Password: "123456"}
 	_, err := svc.Login(context.Background(), body, "127.0.0.1")
@@ -279,7 +281,7 @@ func TestLogin_UserDisabled(t *testing.T) {
 	}
 
 	tokenSvc := NewTokenService(redisClient)
-	svc := NewLoginService(repo, tokenSvc, redisClient)
+	svc := NewLoginService(repo, tokenSvc, redisClient, nil, nil)
 
 	body := &model.LoginBody{Username: "zhangsan", Password: "123456"}
 	_, err := svc.Login(context.Background(), body, "127.0.0.1")
@@ -308,7 +310,7 @@ func TestLogin_WrongPassword(t *testing.T) {
 	}
 
 	tokenSvc := NewTokenService(redisClient)
-	svc := NewLoginService(repo, tokenSvc, redisClient)
+	svc := NewLoginService(repo, tokenSvc, redisClient, nil, nil)
 
 	body := &model.LoginBody{Username: "zhangsan", Password: "wrong"}
 	_, err := svc.Login(context.Background(), body, "127.0.0.1")
@@ -337,7 +339,7 @@ func TestLogin_WrongPassword_IncrementsRetryCount(t *testing.T) {
 	}
 
 	tokenSvc := NewTokenService(redisClient)
-	svc := NewLoginService(repo, tokenSvc, redisClient)
+	svc := NewLoginService(repo, tokenSvc, redisClient, nil, nil)
 
 	body := &model.LoginBody{Username: "zhangsan", Password: "wrong"}
 	svc.Login(context.Background(), body, "127.0.0.1")
@@ -371,7 +373,7 @@ func TestLogin_PasswordRetryLimitExceeded(t *testing.T) {
 	}
 
 	tokenSvc := NewTokenService(redisClient)
-	svc := NewLoginService(repo, tokenSvc, redisClient)
+	svc := NewLoginService(repo, tokenSvc, redisClient, nil, nil)
 
 	// 预先设置已超过限制的计数
 	redisClient.Set(context.Background(), "pwd_err_cnt:zhangsan", 5, 10*time.Minute)
@@ -390,7 +392,7 @@ func TestLogin_UsernameTooShort(t *testing.T) {
 	defer cleanup()
 
 	tokenSvc := NewTokenService(redisClient)
-	svc := NewLoginService(&fakeUserRepo{}, tokenSvc, redisClient)
+	svc := NewLoginService(&fakeUserRepo{}, tokenSvc, redisClient, nil, nil)
 
 	body := &model.LoginBody{Username: "a", Password: "12345"}
 	_, err := svc.Login(context.Background(), body, "127.0.0.1")
@@ -406,7 +408,7 @@ func TestLogin_UsernameTooLong(t *testing.T) {
 	defer cleanup()
 
 	tokenSvc := NewTokenService(redisClient)
-	svc := NewLoginService(&fakeUserRepo{}, tokenSvc, redisClient)
+	svc := NewLoginService(&fakeUserRepo{}, tokenSvc, redisClient, nil, nil)
 
 	// 21 个字符
 	body := &model.LoginBody{Username: "abcdefghijklmnopqrstu", Password: "12345"}
@@ -423,7 +425,7 @@ func TestLogin_PasswordTooShort(t *testing.T) {
 	defer cleanup()
 
 	tokenSvc := NewTokenService(redisClient)
-	svc := NewLoginService(&fakeUserRepo{}, tokenSvc, redisClient)
+	svc := NewLoginService(&fakeUserRepo{}, tokenSvc, redisClient, nil, nil)
 
 	body := &model.LoginBody{Username: "zhangsan", Password: "1234"}
 	_, err := svc.Login(context.Background(), body, "127.0.0.1")
@@ -439,7 +441,7 @@ func TestLogin_PasswordTooLong(t *testing.T) {
 	defer cleanup()
 
 	tokenSvc := NewTokenService(redisClient)
-	svc := NewLoginService(&fakeUserRepo{}, tokenSvc, redisClient)
+	svc := NewLoginService(&fakeUserRepo{}, tokenSvc, redisClient, nil, nil)
 
 	// 21 个字符
 	body := &model.LoginBody{Username: "zhangsan", Password: "abcdefghijklmnopqrstu"}
@@ -470,7 +472,7 @@ func TestLogin_NormalUser_Success(t *testing.T) {
 	}
 
 	tokenSvc := NewTokenService(redisClient)
-	svc := NewLoginService(repo, tokenSvc, redisClient)
+	svc := NewLoginService(repo, tokenSvc, redisClient, nil, nil)
 
 	body := &model.LoginBody{Username: "zhangsan", Password: correctPwd}
 	token, err := svc.Login(context.Background(), body, "192.168.1.1")
@@ -503,7 +505,7 @@ func TestLogin_AdminUser_Success(t *testing.T) {
 	}
 
 	tokenSvc := NewTokenService(redisClient)
-	svc := NewLoginService(repo, tokenSvc, redisClient)
+	svc := NewLoginService(repo, tokenSvc, redisClient, nil, nil)
 
 	body := &model.LoginBody{Username: "admin", Password: correctPwd}
 	token, err := svc.Login(context.Background(), body, "10.0.0.1")
@@ -533,4 +535,12 @@ func TestLogin_AdminUser_Success(t *testing.T) {
 	if loginUser.IPAddr != "10.0.0.1" {
 		t.Errorf("expected IP '10.0.0.1', got %v", loginUser.IPAddr)
 	}
+}
+
+
+func (f *fakeUserRepo) ListAllocatedByRole(roleID int64, filter repository.UserFilter) ([]model.SysUser, int64, error) {
+	if f.listAllocatedByRoleFn != nil { return f.listAllocatedByRoleFn(roleID, filter) }; return nil, 0, nil
+}
+func (f *fakeUserRepo) ListUnallocatedByRole(roleID int64, filter repository.UserFilter) ([]model.SysUser, int64, error) {
+	if f.listUnallocatedByRoleFn != nil { return f.listUnallocatedByRoleFn(roleID, filter) }; return nil, 0, nil
 }

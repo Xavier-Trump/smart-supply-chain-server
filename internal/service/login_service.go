@@ -8,6 +8,7 @@ import (
 
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/config"
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/model"
+	"github.com/Xavier-Trump/smart-supply-chain-server/internal/repository"
 	goredis "github.com/redis/go-redis/v9"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -17,6 +18,8 @@ type LoginService struct {
 	userRepo    UserRepoInterface
 	tokenSvc    *TokenService
 	redisClient *goredis.Client
+	roleRepo    *repository.RoleRepo
+	menuRepo    *repository.MenuRepo
 }
 
 // NewLoginService 创建登录服务
@@ -24,11 +27,15 @@ func NewLoginService(
 	userRepo UserRepoInterface,
 	tokenSvc *TokenService,
 	redisClient *goredis.Client,
+	roleRepo *repository.RoleRepo,
+	menuRepo *repository.MenuRepo,
 ) *LoginService {
 	return &LoginService{
 		userRepo:    userRepo,
 		tokenSvc:    tokenSvc,
 		redisClient: redisClient,
+		roleRepo:    roleRepo,
+		menuRepo:    menuRepo,
 	}
 }
 
@@ -44,7 +51,6 @@ func (s *LoginService) Login(ctx context.Context, body *model.LoginBody, ipaddr 
 		if err != nil || storedCode == "" {
 			return "", fmt.Errorf("验证码已过期")
 		}
-		// 不区分大小写比对后删除
 		if !strings.EqualFold(storedCode, body.Code) {
 			return "", fmt.Errorf("验证码错误")
 		}
@@ -89,7 +95,7 @@ func (s *LoginService) Login(ctx context.Context, body *model.LoginBody, ipaddr 
 		return "", fmt.Errorf("密码错误")
 	}
 
-	// 5. 构建 LoginUser
+	// 5. 构建 LoginUser，注入真实的角色和权限，对标原项目 SysPermissionService
 	loginUser := &model.LoginUser{
 		UserID:   user.UserID,
 		UserName: user.UserName,
@@ -100,6 +106,14 @@ func (s *LoginService) Login(ctx context.Context, body *model.LoginBody, ipaddr 
 	if user.IsAdmin() {
 		loginUser.Roles = []string{"admin"}
 		loginUser.Permissions = []string{"*:*:*"}
+	} else {
+		roleKeys, perms, roleInfos, err := s.resolveUserPermissions(user.UserID)
+		if err != nil {
+			return "", fmt.Errorf("查询用户权限失败: %w", err)
+		}
+		loginUser.Roles = roleKeys
+		loginUser.Permissions = perms
+		loginUser.RoleInfos = roleInfos
 	}
 
 	// 6. 生成 JWT
@@ -114,4 +128,53 @@ func (s *LoginService) Login(ctx context.Context, body *model.LoginBody, ipaddr 
 	}
 
 	return token, nil
+}
+
+// resolveUserPermissions 查询用户的角色和权限，对标原项目 SysPermissionService
+func (s *LoginService) resolveUserPermissions(userID int64) (roles []string, perms []string, roleInfos []model.RoleInfo, err error) {
+	// 如果 roleRepo 或 menuRepo 为 nil（测试中未注入），返回空权限
+	if s.roleRepo == nil || s.menuRepo == nil {
+		return nil, nil, nil, nil
+	}
+	// 查用户所有角色
+	roleIDs, err := s.roleRepo.GetRoleIDsByUserID(userID)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("查询用户角色失败: %w", err)
+	}
+
+	var roleKeys []string
+	permSet := make(map[string]bool)
+
+	for _, roleID := range roleIDs {
+		role, err := s.roleRepo.GetByID(roleID)
+		if err != nil {
+			continue // 角色已被删除则跳过
+		}
+		if role.Status != "0" {
+			continue // 停用的角色不生效
+		}
+		roleKeys = append(roleKeys, role.RoleKey)
+		roleInfos = append(roleInfos, model.RoleInfo{
+			RoleID:    role.RoleID,
+			RoleKey:   role.RoleKey,
+			DataScope: role.DataScope,
+		})
+		permsList, err := s.menuRepo.SelectMenuPermsByRoleID(roleID)
+
+		if err != nil {
+			continue
+		}
+		for _, p := range permsList {
+			if p != "" {
+				permSet[p] = true
+			}
+		}
+	}
+
+	var result []string
+	for p := range permSet {
+		result = append(result, p)
+	}
+
+	return roleKeys, result, roleInfos, nil
 }

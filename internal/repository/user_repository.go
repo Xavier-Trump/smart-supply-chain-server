@@ -14,6 +14,7 @@ type UserFilter struct {
 	Status      string    // 状态精确匹配
 	Phonenumber string    // 手机号模糊搜索
 	DeptID      *int64    // 部门ID精确匹配
+	UserID      *int64    // 用户ID精确匹配（DATA_SCOPE_SELF 用）
 	BeginTime   time.Time // 创建时间范围-起始
 	EndTime     time.Time // 创建时间范围-结束
 }
@@ -48,7 +49,7 @@ func (r *UserRepo) GetByID(userID int64) (*model.SysUser, error) {
 	return &user, nil
 }
 
-// applyFilter 为查询构建公共筛选条件，供 List 和 ListAll 复用
+// applyFilter 为查询构建公共筛选条件，供 List、ListAll、ListAllocatedByRole 和 ListUnallocatedByRole 复用
 func (r *UserRepo) applyFilter(query *gorm.DB, filter UserFilter) *gorm.DB {
 	if filter.UserName != "" {
 		query = query.Where("user_name LIKE ?", "%"+filter.UserName+"%")
@@ -67,6 +68,9 @@ func (r *UserRepo) applyFilter(query *gorm.DB, filter UserFilter) *gorm.DB {
 	}
 	if !filter.EndTime.IsZero() {
 		query = query.Where("create_time <= ?", filter.EndTime)
+	}
+	if filter.UserID != nil {
+		query = query.Where("user_id = ?", *filter.UserID)
 	}
 	return query
 }
@@ -195,6 +199,46 @@ func (r *UserRepo) Update(user *model.SysUser) error {
 // DeleteByIDs 逻辑删除用户，将 del_flag 置为 '2'，对标原项目 SysUserMapper.deleteUserByIds
 func (r *UserRepo) DeleteByIDs(userIDs []int64) error {
 	return r.db.Model(&model.SysUser{}).Where("user_id IN ?", userIDs).Update("del_flag", "2").Error
+}
+
+// ListAllocatedByRole 查询已分配指定角色的用户列表，对标原项目 selectAllocatedList
+func (r *UserRepo) ListAllocatedByRole(roleID int64, filter UserFilter) ([]model.SysUser, int64, error) {
+	var users []model.SysUser
+	var total int64
+
+	query := r.db.Table("sys_user u").
+		Joins("INNER JOIN sys_user_role ur ON u.user_id = ur.user_id AND ur.role_id = ?", roleID).
+		Where("u.del_flag = ?", "0")
+
+	query = r.applyFilter(query, filter)
+
+	if err := query.Session(&gorm.Session{}).Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	if err := query.Order("u.user_id ASC").Find(&users).Error; err != nil {
+		return nil, 0, err
+	}
+	return users, total, nil
+}
+
+// ListUnallocatedByRole 查询未分配指定角色的用户列表，对标原项目 selectUnallocatedList
+func (r *UserRepo) ListUnallocatedByRole(roleID int64, filter UserFilter) ([]model.SysUser, int64, error) {
+	var users []model.SysUser
+	var total int64
+
+	subQuery := r.db.Table("sys_user_role").Select("user_id").Where("role_id = ?", roleID)
+	query := r.db.Table("sys_user u").
+		Where("u.del_flag = ? AND u.user_id NOT IN (?)", "0", subQuery)
+
+	query = r.applyFilter(query, filter)
+
+	if err := query.Session(&gorm.Session{}).Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	if err := query.Order("u.user_id ASC").Find(&users).Error; err != nil {
+		return nil, 0, err
+	}
+	return users, total, nil
 }
 
 // ResetPassword 重置用户密码，对标原项目 SysUserMapper.resetPwd

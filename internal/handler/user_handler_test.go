@@ -32,7 +32,16 @@ type mockUserRepo struct {
 	updateFn              func(user *model.SysUser) error
 	deleteByIDsFn         func(userIDs []int64) error
 	resetPasswordFn       func(userID int64, newPassword string) error
-	updateStatusFn        func(userID int64, status string) error
+	updateStatusFn                func(userID int64, status string) error
+	listAllocatedByRoleFn          func(roleID int64, filter repository.UserFilter) ([]model.SysUser, int64, error)
+	listUnallocatedByRoleFn        func(roleID int64, filter repository.UserFilter) ([]model.SysUser, int64, error)
+}
+
+func (m *mockUserRepo) ListAllocatedByRole(roleID int64, filter repository.UserFilter) ([]model.SysUser, int64, error) {
+	if m.listAllocatedByRoleFn != nil { return m.listAllocatedByRoleFn(roleID, filter) }; return nil, 0, nil
+}
+func (m *mockUserRepo) ListUnallocatedByRole(roleID int64, filter repository.UserFilter) ([]model.SysUser, int64, error) {
+	if m.listUnallocatedByRoleFn != nil { return m.listUnallocatedByRoleFn(roleID, filter) }; return nil, 0, nil
 }
 
 func (m *mockUserRepo) GetByUserName(userName string) (*model.SysUser, error) {

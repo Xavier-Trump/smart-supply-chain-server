@@ -47,6 +47,8 @@ type UserRepoInterface interface {
 	DeleteByIDs(userIDs []int64) error
 	ResetPassword(userID int64, newPassword string) error
 	UpdateStatus(userID int64, status string) error
+	ListAllocatedByRole(roleID int64, filter repository.UserFilter) ([]model.SysUser, int64, error)
+	ListUnallocatedByRole(roleID int64, filter repository.UserFilter) ([]model.SysUser, int64, error)
 }
 
 // UserService 用户业务服务
@@ -75,18 +77,15 @@ func getLoginUser(c *gin.Context) (*model.LoginUser, error) {
 // ListUsers 分页查询用户列表，自动注入数据权限过滤
 // 对标原项目 SysUserServiceImpl.selectUserList + @DataScope AOP
 func (s *UserService) ListUsers(c *gin.Context, page, pageSize int, filter repository.UserFilter) (*response.PageResult, error) {
-	// 获取当前登录用户
 	loginUser, err := getLoginUser(c)
 	if err != nil {
 		return nil, err
 	}
 
-	// 数据范围过滤：非 admin 用户只能看本部门的数据
-	// 对标原项目 @DataScope(deptAlias = "d", userAlias = "u") 注解
+	// 数据范围过滤：非 admin 用户根据角色 data_scope 决定能看哪些数据
+	// 对标原项目 DataScopeAspect.dataScopeFilter
 	if !loginUser.IsAdmin() {
-		if loginUser.DeptID != nil {
-			filter.DeptID = loginUser.DeptID
-		}
+		filter = applyUserDataScope(loginUser, filter)
 	}
 
 	users, total, err := s.repo.List(page, pageSize, filter)
@@ -543,4 +542,71 @@ func formatTime(t *time.Time) string {
 		return ""
 	}
 	return t.Format("2006-01-02 15:04:05")
+}
+
+// ListAllocatedByRole 查询已分配指定角色的用户列表，对标原项目 selectAllocatedList
+func (s *UserService) ListAllocatedByRole(c *gin.Context, roleID int64, page, pageSize int, filter repository.UserFilter) (*response.PageResult, error) {
+	users, total, err := s.repo.ListAllocatedByRole(roleID, filter)
+	if err != nil {
+		return nil, fmt.Errorf("查询已分配用户列表失败: %w", err)
+	}
+
+	// 手动分页（SQL 层没做 LIMIT，因为查询比较特殊）
+	start := (page - 1) * pageSize
+	if start > len(users) {
+		return response.Page(total, []model.SysUser{}), nil
+	}
+	end := start + pageSize
+	if end > len(users) {
+		end = len(users)
+	}
+	return response.Page(total, users[start:end]), nil
+}
+
+// ListUnallocatedByRole 查询未分配指定角色的用户列表，对标原项目 selectUnallocatedList
+func (s *UserService) ListUnallocatedByRole(c *gin.Context, roleID int64, page, pageSize int, filter repository.UserFilter) (*response.PageResult, error) {
+	users, total, err := s.repo.ListUnallocatedByRole(roleID, filter)
+	if err != nil {
+		return nil, fmt.Errorf("查询未分配用户列表失败: %w", err)
+	}
+
+	start := (page - 1) * pageSize
+	if start > len(users) {
+		return response.Page(total, []model.SysUser{}), nil
+	}
+	end := start + pageSize
+	if end > len(users) {
+		end = len(users)
+	}
+	return response.Page(total, users[start:end]), nil
+}
+
+
+// applyUserDataScope 根据用户角色 data_scope 设置筛选条件
+// 对标原项目 DataScopeAspect.dataScopeFilter + MyBatis ${params.dataScope}
+func applyUserDataScope(loginUser *model.LoginUser, filter repository.UserFilter) repository.UserFilter {
+	if len(loginUser.RoleInfos) == 0 {
+		if loginUser.DeptID != nil {
+			filter.DeptID = loginUser.DeptID
+		}
+		return filter
+	}
+	for _, ri := range loginUser.RoleInfos {
+		switch ri.DataScope {
+		case DataScopeAll:
+			return filter
+		case DataScopeDept, DataScopeDeptAndChild:
+			if loginUser.DeptID != nil {
+				filter.DeptID = loginUser.DeptID
+				return filter
+			}
+		case DataScopeSelf:
+			filter.UserID = &loginUser.UserID
+			return filter
+		}
+	}
+	if loginUser.DeptID != nil {
+		filter.DeptID = loginUser.DeptID
+	}
+	return filter
 }
