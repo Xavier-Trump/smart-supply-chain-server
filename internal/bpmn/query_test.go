@@ -214,3 +214,111 @@ func flowIDs(flows []*SequenceFlow) []string {
 	}
 	return ids
 }
+
+// projectApplyXML 并行会签流程（场景四测试数据）
+// 拓扑：start → task_apply → gateway_fork → [task_a, task_b] → gateway_join → task_summary → end
+const projectApplyXML = `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:flowable="http://flowable.org/bpmn">
+  <process id="projectProcess" name="项目审批">
+    <startEvent id="start" name="开始" />
+    <userTask id="task_apply" name="发起人填写"
+              flowable:assignee="${INITIATOR}"
+              flowable:userType="assignee"
+              flowable:dataType="fixed" />
+    <parallelGateway id="gateway_fork" name="并行分支" />
+    <userTask id="task_a" name="审批人A"
+              flowable:assignee="${userA}"
+              flowable:userType="assignee"
+              flowable:dataType="dynamic" />
+    <userTask id="task_b" name="审批人B"
+              flowable:assignee="${userB}"
+              flowable:userType="assignee"
+              flowable:dataType="dynamic" />
+    <parallelGateway id="gateway_join" name="并行汇合" />
+    <userTask id="task_summary" name="汇总处理"
+              flowable:assignee="${INITIATOR}"
+              flowable:userType="assignee"
+              flowable:dataType="fixed" />
+    <endEvent id="end" name="结束" />
+    <sequenceFlow id="flow1" sourceRef="start" targetRef="task_apply" />
+    <sequenceFlow id="flow2" sourceRef="task_apply" targetRef="gateway_fork" />
+    <sequenceFlow id="flow3" sourceRef="gateway_fork" targetRef="task_a" />
+    <sequenceFlow id="flow4" sourceRef="gateway_fork" targetRef="task_b" />
+    <sequenceFlow id="flow5" sourceRef="task_a" targetRef="gateway_join" />
+    <sequenceFlow id="flow6" sourceRef="task_b" targetRef="gateway_join" />
+    <sequenceFlow id="flow7" sourceRef="gateway_join" targetRef="task_summary" />
+    <sequenceFlow id="flow8" sourceRef="task_summary" targetRef="end" />
+  </process>
+</definitions>`
+
+// TestQuery_FindParentUserTasks 验证向上反向 DFS 查找父级 UserTask
+func TestQuery_FindParentUserTasks(t *testing.T) {
+
+	// ---- 场景 1：串行流程，从 task_boss 向上找 ----
+	t.Run("serial_from_boss", func(t *testing.T) {
+		model, err := Parse(leaveProcessXML)
+		if err != nil {
+			t.Fatalf("解析 leaveProcessXML 失败: %v", err)
+		}
+
+		parents := model.FindParentUserTasks("task_boss")
+		if len(parents) != 1 {
+			t.Fatalf("父级 UserTask 数 = %d, want 1", len(parents))
+		}
+		if parents[0].ID != "task_apply" {
+			t.Errorf("父级节点 = %q, want task_apply（穿透 gateway_days）", parents[0].ID)
+		}
+	})
+
+	// ---- 场景 2：串行流程，从 task_manager 向上找 ----
+	t.Run("serial_from_manager", func(t *testing.T) {
+		model, err := Parse(leaveProcessXML)
+		if err != nil {
+			t.Fatalf("解析 leaveProcessXML 失败: %v", err)
+		}
+
+		parents := model.FindParentUserTasks("task_manager")
+		if len(parents) != 1 {
+			t.Fatalf("父级 UserTask 数 = %d, want 1", len(parents))
+		}
+		if parents[0].ID != "task_apply" {
+			t.Errorf("父级节点 = %q, want task_apply", parents[0].ID)
+		}
+	})
+
+	// ---- 场景 3：首节点本身，从 task_apply 向上找 ----
+	t.Run("first_node_returns_empty", func(t *testing.T) {
+		model, err := Parse(leaveProcessXML)
+		if err != nil {
+			t.Fatalf("解析 leaveProcessXML 失败: %v", err)
+		}
+
+		parents := model.FindParentUserTasks("task_apply")
+		if len(parents) != 0 {
+			t.Errorf("首节点不应有父级审批节点, got %d = %v", len(parents), nodeIDs(parents))
+		}
+	})
+
+	// ---- 场景 4：并行会签流程，从 task_summary 向上找 ----
+	t.Run("parallel_countersign", func(t *testing.T) {
+		model, err := Parse(projectApplyXML)
+		if err != nil {
+			t.Fatalf("解析 projectApplyXML 失败: %v", err)
+		}
+
+		parents := model.FindParentUserTasks("task_summary")
+		// 预期：找到 task_a 和 task_b（穿透 gateway_join 和 gateway_fork）
+		if len(parents) != 2 {
+			t.Fatalf("父级 UserTask 数 = %d, want 2", len(parents))
+		}
+
+		idSet := make(map[string]bool)
+		for _, p := range parents {
+			idSet[p.ID] = true
+		}
+		if !idSet["task_a"] || !idSet["task_b"] {
+			t.Errorf("父级节点集合 = %v, want {task_a, task_b}", nodeIDs(parents))
+		}
+	})
+}

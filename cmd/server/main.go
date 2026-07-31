@@ -85,6 +85,9 @@ func main() {
 	wfInstRepo := repository.NewWfInstanceRepo(database.DB)
 	wfInstSvc := service.NewWfInstanceService(wfInstRepo, wfDefRepo)
 	wfInstHandler := handler.NewWfInstanceHandler(wfInstSvc)
+	wfTaskRepo := repository.NewWfTaskRepo(database.DB)
+	wfTaskSvc := service.NewWfTaskService(wfTaskRepo, wfInstRepo, wfDefRepo, userRepo, deptRepo)
+	wfTaskHandler := handler.NewWfTaskHandler(wfTaskSvc)
 
 	// 初始化认证中间件
 	authMiddleware := middleware.NewAuthMiddleware(tokenSvc)
@@ -171,6 +174,16 @@ func main() {
 	auth.GET("/flowable/instance/:instanceId", middleware.RequirePermission("flowable:instance:query"), wfInstHandler.GetInfo)
 	auth.POST("/flowable/instance/cancel", middleware.RequirePermission("flowable:instance:cancel"), wfInstHandler.Cancel)
 	auth.DELETE("/flowable/instance/:instanceIds", middleware.RequirePermission("flowable:instance:remove"), wfInstHandler.Remove)
+
+	// 流程任务管理（Day 7）
+	auth.GET("/flowable/task/todoList", middleware.RequirePermission("flowable:task:list"), wfTaskHandler.TodoList)
+	auth.GET("/flowable/task/finishedList", middleware.RequirePermission("flowable:task:list"), wfTaskHandler.FinishedList)
+	auth.POST("/flowable/task/complete", middleware.RequirePermission("flowable:task:complete"), wfTaskHandler.Complete)
+	auth.POST("/flowable/task/reject", middleware.RequirePermission("flowable:task:complete"), wfTaskHandler.Reject)
+	auth.POST("/flowable/task/returnList", middleware.RequirePermission("flowable:task:query"), wfTaskHandler.ReturnList)
+	auth.POST("/flowable/task/nextFlowNode", middleware.RequirePermission("flowable:task:query"), wfTaskHandler.NextFlowNode)
+	auth.POST("/flowable/task/nextFlowNodeByStart", middleware.RequirePermission("flowable:task:query"), wfTaskHandler.NextFlowNodeByStart)
+	auth.GET("/flowable/task/:taskId", middleware.RequirePermission("flowable:task:query"), wfTaskHandler.GetTaskByID)
 
 	// 启动服务
 	r.Run(fmt.Sprintf(":%d", config.Cfg.Server.Port))

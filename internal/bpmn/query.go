@@ -134,3 +134,50 @@ func (m *BPMNModel) GetAllSequenceFlowsTo(tgtID string) []*SequenceFlow {
 	}
 	return result
 }
+
+// FindParentUserTasks 从当前节点向上（沿入口连线反向）查找所有父级 UserTask
+// 对标原项目 FlowableUtils.iteratorFindParentUserTasks()
+//
+// 算法：
+//  1. 获取当前节点的所有入口连线（incoming flows）
+//  2. 沿每条入口连线的 sourceRef 向上递归
+//  3. 如果上游节点是 UserTask → 收集
+//  4. 如果上游节点是网关 → 继续递归穿透
+//  5. 用 visited 防止循环（BPMN 图中可能存在循环连线）
+func (m *BPMNModel) FindParentUserTasks(currentID string) []*FlowElement {
+	visited := make(map[string]bool)
+	var result []*FlowElement
+	m.findParentUserTasksDFS(currentID, visited, &result)
+	return result
+}
+
+// findParentUserTasksDFS 向上 DFS 收集父级 UserTask 的递归实现
+// 沿每条入口连线的 SourceRef 向上递归
+func (m *BPMNModel) findParentUserTasksDFS(currentID string, visited map[string]bool, result *[]*FlowElement) {
+	if visited[currentID] {
+		return
+	}
+	visited[currentID] = true
+
+	inFlows := m.GetIncomingSequenceFlows(currentID)
+	for _, sf := range inFlows {
+		source := m.FlowElements[sf.SourceRef]
+		if source == nil {
+			continue
+		}
+
+		switch source.Type {
+		case ElementTypeUserTask:
+			// 找到父级审批节点 → 收集
+			*result = append(*result, source)
+
+		case ElementTypeExclusiveGateway, ElementTypeParallelGateway:
+			// 穿透网关，继续向上找
+			m.findParentUserTasksDFS(source.ID, visited, result)
+
+		case ElementTypeStartEvent:
+			// 到达开始事件 → 停止（没有更早的审批节点了）
+			// 不收集 startEvent
+		}
+	}
+}

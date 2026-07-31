@@ -1,6 +1,8 @@
 package repository
 
 import (
+	"strconv"
+
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/model"
 	"gorm.io/gorm"
 )
@@ -129,4 +131,67 @@ func (r *WfInstanceRepo) EndHistoricActivity(activityID string) error {
 		Updates(map[string]interface{}{
 			"end_time": gorm.Expr("NOW()"),
 		}).Error
+}
+
+// GetProcessVariables 查询流程实例的变量，转为 map 格式用于网关条件求值
+func (r *WfInstanceRepo) GetProcessVariables(procInstID string) (map[string]interface{}, error) {
+	var pvs []model.ProcessVariable
+	err := r.db.Where("proc_inst_id = ?", procInstID).Find(&pvs).Error
+	if err != nil {
+		return nil, err
+	}
+	result := make(map[string]interface{}, len(pvs))
+	for _, pv := range pvs {
+		result[pv.Name] = parseVariableValue(pv.Value)
+	}
+	return result, nil
+}
+
+// parseVariableValue 尝试将字符串转为数字，失败则保持字符串
+func parseVariableValue(s string) interface{} {
+	// 尝试转 int64
+	if n, err := strconv.ParseInt(s, 10, 64); err == nil {
+		return float64(n)
+	}
+	// 尝试转 float64（兼容 "3.5" 这种格式）
+	if f, err := strconv.ParseFloat(s, 64); err == nil {
+		return f
+	}
+	return s
+}
+
+// SaveHistoricActivities 批量保存历史活动记录
+func (r *WfInstanceRepo) SaveHistoricActivities(activities []model.HistoricActivity) error {
+	if len(activities) == 0 {
+		return nil
+	}
+	return r.db.Create(&activities).Error
+}
+
+// EndProcessInstanceComplete 流程正常结束（设置状态为已完成 + 结束时间）
+func (r *WfInstanceRepo) EndProcessInstanceComplete(procInstID string) error {
+	return r.db.Model(&model.ProcessInstance{}).Where("id = ?", procInstID).Updates(map[string]interface{}{
+		"status":   model.InstanceStatusCompleted,
+		"end_time": gorm.Expr("NOW()"),
+	}).Error
+}
+
+// GetHistoricActivitiesByInstance 查询流程实例的所有历史活动记录，按开始时间升序
+func (r *WfInstanceRepo) GetHistoricActivitiesByInstance(procInstID string) ([]model.HistoricActivity, error) {
+	var list []model.HistoricActivity
+	err := r.db.Where("proc_inst_id = ?", procInstID).Order("start_time ASC").Find(&list).Error
+	if err != nil {
+		return nil, err
+	}
+	return list, nil
+}
+
+// ListActiveTasksByInstance 查询流程实例下所有待办任务
+func (r *WfInstanceRepo) ListActiveTasksByInstance(procInstID string) ([]model.Task, error) {
+	var list []model.Task
+	err := r.db.Where("proc_inst_id = ? AND status = ?", procInstID, model.TaskStatusTodo).Find(&list).Error
+	if err != nil {
+		return nil, err
+	}
+	return list, nil
 }
