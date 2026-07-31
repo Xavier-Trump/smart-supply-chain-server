@@ -37,6 +37,13 @@ func main() {
 		&model.SysRole{}, &model.SysUserRole{}, &model.SysRoleMenu{}, &model.SysRoleDept{},
 		&model.SysMenu{},
 		&model.SysPost{}, &model.SysUserPost{},
+		// 工作流引擎表（第二阶段 Day 5）
+		&model.Deployment{},
+		&model.ProcessDefinition{},
+		&model.ProcessInstance{},
+		&model.Task{},
+		&model.HistoricActivity{},
+		&model.ProcessVariable{},
 	); err != nil {
 		log.Fatalf("数据库迁移失败: %v", err)
 	}
@@ -71,6 +78,10 @@ func main() {
 	tokenSvc := service.NewTokenService(redis.Client)
 	loginSvc := service.NewLoginService(userRepo, tokenSvc, redis.Client, roleRepo, menuRepo)
 	loginHandler := handler.NewLoginHandler(loginSvc)
+	// 工作流引擎服务（第二阶段 Day 5）
+	wfDefRepo := repository.NewWfDefinitionRepo(database.DB)
+	wfDefSvc := service.NewWfDefinitionService(wfDefRepo)
+	wfDefHandler := handler.NewWfDefinitionHandler(wfDefSvc)
 
 	// 初始化认证中间件
 	authMiddleware := middleware.NewAuthMiddleware(tokenSvc)
@@ -137,6 +148,16 @@ func main() {
 	auth.PUT("/system/post", middleware.RequirePermission("system:post:edit"), postHandler.Edit)
 	auth.DELETE("/system/post/:postIds", middleware.RequirePermission("system:post:remove"), postHandler.Remove)
 	auth.POST("/system/post/export", middleware.RequirePermission("system:post:export"), postHandler.Export)
+
+	// 工作流引擎路由（第二阶段 Day 5）
+	// 流程定义管理
+	auth.POST("/flowable/definition/import", middleware.RequirePermission("flowable:definition:import"), wfDefHandler.ImportFile)
+	auth.POST("/flowable/definition/import/json", middleware.RequirePermission("flowable:definition:import"), wfDefHandler.ImportJSON)
+	auth.GET("/flowable/definition/read/xml/:id", middleware.RequirePermission("flowable:definition:query"), wfDefHandler.ReadXML)
+	auth.GET("/flowable/definition/list", middleware.RequirePermission("flowable:definition:list"), wfDefHandler.List)
+	auth.GET("/flowable/definition/:id", middleware.RequirePermission("flowable:definition:query"), wfDefHandler.GetInfo)
+	auth.DELETE("/flowable/definition/:deploymentIDs", middleware.RequirePermission("flowable:definition:remove"), wfDefHandler.Remove)
+	auth.PUT("/flowable/definition/updateState", middleware.RequirePermission("flowable:definition:edit"), wfDefHandler.UpdateState)
 
 	// 启动服务
 	r.Run(fmt.Sprintf(":%d", config.Cfg.Server.Port))
