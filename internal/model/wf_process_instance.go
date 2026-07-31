@@ -19,3 +19,16 @@ type ProcessInstance struct {
 func (ProcessInstance) TableName() string {
 	return "wf_process_instance"
 }
+
+// 流程实例状态常量
+const (
+	InstanceStatusRunning   = 1 // 运行中
+	InstanceStatusCompleted = 2 // 已结束
+	InstanceStatusCancelled = 3 // 已取消
+)
+
+// 系统预定义的流程变量名
+const (
+	VarNameInitiator = "INITIATOR" // 发起人 对标原项目 ProcessConstants.PROCESS_INITIATOR
+	VarInitAssign    = "${INITIATOR}" // 发起人变量引用 对标 BPMN 中的 ${INITIATOR}
+)

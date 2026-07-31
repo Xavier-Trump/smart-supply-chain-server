@@ -165,8 +165,8 @@ func (h *WfDefinitionHandler) Remove(c *gin.Context) {
 // 对标原项目 FlowDefinitionController.updateState()
 func (h *WfDefinitionHandler) UpdateState(c *gin.Context) {
 	var body struct {
-		ID           string `json:"id" binding:"required"`           // 流程定义ID
-		SuspensionState int `json:"suspensionState"`                 // 1=激活 2=挂起
+		ID              string `json:"id" binding:"required"`              // 流程定义ID
+		SuspensionState int    `json:"suspensionState"`                    // 1=激活 2=挂起
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
 		c.JSON(http.StatusOK, response.Error("参数格式错误"))
@@ -184,6 +184,53 @@ func (h *WfDefinitionHandler) UpdateState(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, response.Success(nil))
+}
+
+// VersionHistory 查询流程定义的所有历史版本
+// GET /flowable/definition/versions/:key
+func (h *WfDefinitionHandler) VersionHistory(c *gin.Context) {
+	key := c.Param("key")
+	if key == "" {
+		c.JSON(http.StatusOK, response.Error("流程标识不能为空"))
+		return
+	}
+
+	versions, err := h.svc.GetByKey(key)
+	if err != nil {
+		c.JSON(http.StatusOK, response.Error("查询版本历史失败"))
+		return
+	}
+
+	c.JSON(http.StatusOK, response.Success(versions))
+}
+
+// ActiveList 获取所有激活状态流程定义（发起流程时的下拉选项）
+// GET /flowable/definition/activeList
+func (h *WfDefinitionHandler) ActiveList(c *gin.Context) {
+	list, err := h.svc.GetActiveList()
+	if err != nil {
+		c.JSON(http.StatusOK, response.Error("查询可用流程定义列表失败"))
+		return
+	}
+	c.JSON(http.StatusOK, response.Success(list))
+}
+
+// ReadImage 读取流程图（空图占位）
+// GET /flowable/definition/readImage/:id
+// 对标原项目 FlowDefinitionController.readImage()
+// 当前返回空图占位，后续 Day 17 由前端 Vue Flow 渲染高亮
+func (h *WfDefinitionHandler) ReadImage(c *gin.Context) {
+	// 确认流程定义存在
+	id := c.Param("id")
+	if _, err := h.svc.GetByID(id); err != nil {
+		c.JSON(http.StatusOK, response.Error("流程定义不存在"))
+		return
+	}
+	// 返回空图 URL 占位——后续前端用 Vue Flow 渲染
+	c.JSON(http.StatusOK, response.SuccessWithMsg("", map[string]string{
+		"imageUrl": "",
+		"tip":      "流程图将在前端通过 Vue Flow 渲染，后端仅返回节点状态数据",
+	}))
 }
 
 // parseIntParam 从查询参数中解析整数，失败返回默认值

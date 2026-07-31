@@ -142,3 +142,18 @@ func (r *WfDefinitionRepo) GetProcessDefinitionsByDeploymentID(deploymentID stri
 	err := r.db.Where("deployment_id = ?", deploymentID).Find(&list).Error
 	return list, err
 }
+
+// GetProcessDefinitionsByKey 按 Key 查询所有历史版本，按版本号降序排列
+// 对标原项目按 processDefinitionKey 查询所有版本的功能
+func (r *WfDefinitionRepo) GetProcessDefinitionsByKey(key string) ([]model.ProcessDefinition, error) {
+	var list []model.ProcessDefinition
+	err := r.db.Where("process_key = ?", key).Order("version DESC").Find(&list).Error
+	return list, err
+}
+
+// GetActiveProcessDefinitions 查询所有激活状态的流程定义（用于发起流程时的下拉选项）
+func (r *WfDefinitionRepo) GetActiveProcessDefinitions() ([]model.ProcessDefinition, error) {
+	var list []model.ProcessDefinition
+	err := r.db.Where("status = ?", model.ProcessStatusActive).Order("name ASC").Find(&list).Error
+	return list, err
+}

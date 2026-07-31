@@ -146,6 +146,16 @@ func (s *WfDefinitionService) GetByID(id string) (*model.ProcessDefinition, erro
 	return s.repo.GetProcessDefinitionByID(id)
 }
 
+// GetByKey 按 Key 查询该流程定义的所有历史版本
+func (s *WfDefinitionService) GetByKey(key string) ([]model.ProcessDefinition, error) {
+	return s.repo.GetProcessDefinitionsByKey(key)
+}
+
+// GetActiveList 获取所有激活状态流程定义（用于发起流程时的下拉选项）
+func (s *WfDefinitionService) GetActiveList() ([]model.ProcessDefinition, error) {
+	return s.repo.GetActiveProcessDefinitions()
+}
+
 // timePtr 返回 time.Time 指针（Helper）
 func timePtr(t time.Time) *time.Time {
 	return &t

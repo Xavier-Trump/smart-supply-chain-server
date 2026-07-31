@@ -1,0 +1,132 @@
+package repository
+
+import (
+	"github.com/Xavier-Trump/smart-supply-chain-server/internal/model"
+	"gorm.io/gorm"
+)
+
+// WfInstanceRepo 工作流实例数据访问层
+// 对标原项目 RuntimeService + HistoryService 的流程实例操作
+type WfInstanceRepo struct {
+	db *gorm.DB
+}
+
+// NewWfInstanceRepo 创建工作流实例仓库
+func NewWfInstanceRepo(db *gorm.DB) *WfInstanceRepo {
+	return &WfInstanceRepo{db: db}
+}
+
+// SaveProcessInstance 保存流程实例
+func (r *WfInstanceRepo) SaveProcessInstance(pi *model.ProcessInstance) error {
+	return r.db.Create(pi).Error
+}
+
+// GetProcessInstanceByID 按 ID 查询流程实例
+func (r *WfInstanceRepo) GetProcessInstanceByID(id string) (*model.ProcessInstance, error) {
+	var pi model.ProcessInstance
+	err := r.db.Where("id = ?", id).First(&pi).Error
+	if err != nil {
+		return nil, err
+	}
+	return &pi, nil
+}
+
+// UpdateProcessInstanceStatus 更新流程实例状态
+func (r *WfInstanceRepo) UpdateProcessInstanceStatus(id string, status int) error {
+	return r.db.Model(&model.ProcessInstance{}).Where("id = ?", id).
+		Update("status", status).Error
+}
+
+// EndProcessInstance 结束流程实例（设置状态 + 结束时间）
+func (r *WfInstanceRepo) EndProcessInstance(id string, status int, deleteReason string) error {
+	updates := map[string]interface{}{
+		"status":        status,
+		"delete_reason": deleteReason,
+	}
+	return r.db.Model(&model.ProcessInstance{}).Where("id = ?", id).
+		Updates(updates).Error
+}
+
+// ListProcessInstancesByStarter 查询用户发起的流程实例列表（分页）
+// 对标原项目 FlowTaskServiceImpl.myProcess()
+func (r *WfInstanceRepo) ListProcessInstancesByStarter(startUserID int64, keyword string, page, pageSize int) ([]model.ProcessInstance, int64, error) {
+	var total int64
+	var list []model.ProcessInstance
+
+	query := r.db.Model(&model.ProcessInstance{}).Where("start_user_id = ?", startUserID)
+	if keyword != "" {
+		like := "%" + keyword + "%"
+		query = query.Where("id LIKE ?", like)
+	}
+
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	offset := (page - 1) * pageSize
+	if err := query.Order("start_time DESC").Offset(offset).Limit(pageSize).Find(&list).Error; err != nil {
+		return nil, 0, err
+	}
+
+	return list, total, nil
+}
+
+// SaveProcessVariable 保存流程变量
+func (r *WfInstanceRepo) SaveProcessVariable(pv *model.ProcessVariable) error {
+	return r.db.Create(pv).Error
+}
+
+// SaveProcessVariables 批量保存流程变量
+func (r *WfInstanceRepo) SaveProcessVariables(pvs []model.ProcessVariable) error {
+	if len(pvs) == 0 {
+		return nil
+	}
+	return r.db.Create(&pvs).Error
+}
+
+// SaveHistoricActivity 保存历史活动记录
+func (r *WfInstanceRepo) SaveHistoricActivity(ha *model.HistoricActivity) error {
+	return r.db.Create(ha).Error
+}
+
+// SaveTask 保存任务
+func (r *WfInstanceRepo) SaveTask(task *model.Task) error {
+	return r.db.Create(task).Error
+}
+
+// CancelTasksByInstance 将指定流程实例的所有待办任务置为已办
+func (r *WfInstanceRepo) CancelTasksByInstance(procInstID string) error {
+	return r.db.Model(&model.Task{}).
+		Where("proc_inst_id = ? AND status = ?", procInstID, model.TaskStatusTodo).
+		Updates(map[string]interface{}{
+			"status":   model.TaskStatusDone,
+			"end_time": gorm.Expr("NOW()"),
+		}).Error
+}
+
+// GetActiveTaskByInstanceID 获取流程实例的当前活跃任务
+func (r *WfInstanceRepo) GetActiveTaskByInstanceID(procInstID string) (*model.Task, error) {
+	var task model.Task
+	err := r.db.Where("proc_inst_id = ? AND status = ?", procInstID, model.TaskStatusTodo).
+		First(&task).Error
+	if err != nil {
+		return nil, err
+	}
+	return &task, nil
+}
+
+// CompleteTask 完成任务（设置状态为已办 + 结束时间）
+func (r *WfInstanceRepo) CompleteTask(taskID string) error {
+	return r.db.Model(&model.Task{}).Where("id = ?", taskID).Updates(map[string]interface{}{
+		"status":  model.TaskStatusDone,
+		"end_time": gorm.Expr("NOW()"),
+	}).Error
+}
+
+// EndHistoricActivity 结束历史活动记录
+func (r *WfInstanceRepo) EndHistoricActivity(activityID string) error {
+	return r.db.Model(&model.HistoricActivity{}).Where("id = ?", activityID).
+		Updates(map[string]interface{}{
+			"end_time": gorm.Expr("NOW()"),
+		}).Error
+}

@@ -78,10 +78,13 @@ func main() {
 	tokenSvc := service.NewTokenService(redis.Client)
 	loginSvc := service.NewLoginService(userRepo, tokenSvc, redis.Client, roleRepo, menuRepo)
 	loginHandler := handler.NewLoginHandler(loginSvc)
-	// 工作流引擎服务（第二阶段 Day 5）
+	// 工作流引擎服务（第二阶段 Day 5-6）
 	wfDefRepo := repository.NewWfDefinitionRepo(database.DB)
 	wfDefSvc := service.NewWfDefinitionService(wfDefRepo)
 	wfDefHandler := handler.NewWfDefinitionHandler(wfDefSvc)
+	wfInstRepo := repository.NewWfInstanceRepo(database.DB)
+	wfInstSvc := service.NewWfInstanceService(wfInstRepo, wfDefRepo)
+	wfInstHandler := handler.NewWfInstanceHandler(wfInstSvc)
 
 	// 初始化认证中间件
 	authMiddleware := middleware.NewAuthMiddleware(tokenSvc)
@@ -149,15 +152,25 @@ func main() {
 	auth.DELETE("/system/post/:postIds", middleware.RequirePermission("system:post:remove"), postHandler.Remove)
 	auth.POST("/system/post/export", middleware.RequirePermission("system:post:export"), postHandler.Export)
 
-	// 工作流引擎路由（第二阶段 Day 5）
-	// 流程定义管理
+	// 工作流引擎路由（第二阶段 Day 5-6）
+	// 流程定义管理 —— 固定路径必须在 :id 通配路由之前注册
 	auth.POST("/flowable/definition/import", middleware.RequirePermission("flowable:definition:import"), wfDefHandler.ImportFile)
 	auth.POST("/flowable/definition/import/json", middleware.RequirePermission("flowable:definition:import"), wfDefHandler.ImportJSON)
 	auth.GET("/flowable/definition/read/xml/:id", middleware.RequirePermission("flowable:definition:query"), wfDefHandler.ReadXML)
+	auth.GET("/flowable/definition/readImage/:id", middleware.RequirePermission("flowable:definition:query"), wfDefHandler.ReadImage)
 	auth.GET("/flowable/definition/list", middleware.RequirePermission("flowable:definition:list"), wfDefHandler.List)
+	auth.GET("/flowable/definition/activeList", middleware.RequirePermission("flowable:definition:list"), wfDefHandler.ActiveList)
+	auth.GET("/flowable/definition/versions/:key", middleware.RequirePermission("flowable:definition:query"), wfDefHandler.VersionHistory)
 	auth.GET("/flowable/definition/:id", middleware.RequirePermission("flowable:definition:query"), wfDefHandler.GetInfo)
 	auth.DELETE("/flowable/definition/:deploymentIDs", middleware.RequirePermission("flowable:definition:remove"), wfDefHandler.Remove)
 	auth.PUT("/flowable/definition/updateState", middleware.RequirePermission("flowable:definition:edit"), wfDefHandler.UpdateState)
+
+	// 流程实例管理（Day 6）
+	auth.POST("/flowable/instance/startBy/:procDefId", middleware.RequirePermission("flowable:instance:start"), wfInstHandler.StartBy)
+	auth.GET("/flowable/instance/myProcess", middleware.RequirePermission("flowable:instance:list"), wfInstHandler.MyProcess)
+	auth.GET("/flowable/instance/:instanceId", middleware.RequirePermission("flowable:instance:query"), wfInstHandler.GetInfo)
+	auth.POST("/flowable/instance/cancel", middleware.RequirePermission("flowable:instance:cancel"), wfInstHandler.Cancel)
+	auth.DELETE("/flowable/instance/:instanceIds", middleware.RequirePermission("flowable:instance:remove"), wfInstHandler.Remove)
 
 	// 启动服务
 	r.Run(fmt.Sprintf(":%d", config.Cfg.Server.Port))
