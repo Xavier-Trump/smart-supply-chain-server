@@ -1,0 +1,4 @@
+:root { font-family: Inter, "Microsoft YaHei", sans-serif; color: #243b39; background: #f4f7f8; font-synthesis: none; }
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; }
+button, input, textarea { font: inherit; }

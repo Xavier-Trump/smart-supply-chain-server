@@ -91,6 +91,46 @@ func (s *MenuService) GetMenuTree(filter repository.MenuFilter) ([]*model.SysMen
 	return s.BuildMenuTree(menus), nil
 }
 
+// GetMenuTreeByUserID 返回当前用户可见的菜单树
+func (s *MenuService) GetMenuTreeByUserID(userID int64) ([]*model.SysMenu, error) {
+	allowedMenus, err := s.repo.ListByUserID(userID)
+	if err != nil {
+		return nil, fmt.Errorf("查询用户菜单失败: %w", err)
+	}
+
+	allMenus, err := s.repo.ListAll(repository.MenuFilter{Status: "0"})
+	if err != nil {
+		return nil, fmt.Errorf("查询全部菜单失败: %w", err)
+	}
+
+	menuByID := make(map[int64]model.SysMenu, len(allMenus))
+	for _, menu := range allMenus {
+		menuByID[menu.MenuID] = menu
+	}
+
+	selected := make(map[int64]bool, len(allowedMenus))
+	for _, menu := range allowedMenus {
+		selected[menu.MenuID] = true
+		parentID := menu.ParentID
+		for parentID != 0 {
+			parent, exists := menuByID[parentID]
+			if !exists || selected[parent.MenuID] {
+				break
+			}
+			selected[parent.MenuID] = true
+			parentID = parent.ParentID
+		}
+	}
+
+	menus := make([]model.SysMenu, 0, len(selected))
+	for _, menu := range allMenus {
+		if selected[menu.MenuID] && (menu.MenuType == "M" || menu.MenuType == "C") {
+			menus = append(menus, menu)
+		}
+	}
+	return s.BuildMenuTree(menus), nil
+}
+
 // GetMenuTreeSelect 获取菜单下拉树，对标原项目 buildMenuTreeSelect
 func (s *MenuService) GetMenuTreeSelect(filter repository.MenuFilter) ([]*TreeSelect, error) {
 	nodes, err := s.GetMenuTree(filter)

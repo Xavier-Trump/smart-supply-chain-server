@@ -33,11 +33,11 @@ func main() {
 		log.Fatalf("数据库初始化失败: %v", err)
 	}
 	if err := database.DB.AutoMigrate(
-			&model.SysUser{}, &model.SysDept{},
-			&model.SysRole{}, &model.SysUserRole{}, &model.SysRoleMenu{}, &model.SysRoleDept{},
-			&model.SysMenu{},
-			&model.SysPost{}, &model.SysUserPost{},
-		); err != nil {
+		&model.SysUser{}, &model.SysDept{},
+		&model.SysRole{}, &model.SysUserRole{}, &model.SysRoleMenu{}, &model.SysRoleDept{},
+		&model.SysMenu{},
+		&model.SysPost{}, &model.SysUserPost{},
+	); err != nil {
 		log.Fatalf("数据库迁移失败: %v", err)
 	}
 
@@ -64,6 +64,7 @@ func main() {
 	menuRepo := repository.NewMenuRepo(database.DB)
 	menuSvc := service.NewMenuService(menuRepo)
 	menuHandler := handler.NewMenuHandler(menuSvc)
+	profileHandler := handler.NewProfileHandler(menuSvc, userRepo)
 	postRepo := repository.NewPostRepo(database.DB)
 	postSvc := service.NewPostService(postRepo)
 	postHandler := handler.NewPostHandler(postSvc)
@@ -87,6 +88,8 @@ func main() {
 	// 需认证路由组
 	auth := r.Group("")
 	auth.Use(authMiddleware.RequireAuth)
+	auth.GET("/getInfo", profileHandler.GetInfo)
+	auth.GET("/getRouters", profileHandler.GetRouters)
 	auth.GET("/system/user/list", middleware.RequirePermission("system:user:list"), userHandler.List)
 	auth.POST("/system/user", middleware.RequirePermission("system:user:add"), userHandler.Add)
 	auth.PUT("/system/user", middleware.RequirePermission("system:user:edit"), userHandler.Edit)

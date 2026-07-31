@@ -41,6 +41,26 @@ func (r *MenuRepo) ListAll(filter MenuFilter) ([]model.SysMenu, error) {
 	return menus, nil
 }
 
+// ListByUserID 查询用户有权访问的启用菜单
+func (r *MenuRepo) ListByUserID(userID int64) ([]model.SysMenu, error) {
+	var menus []model.SysMenu
+	query := r.db.Model(&model.SysMenu{}).
+		Where("sys_menu.status = ? AND sys_menu.menu_type IN ?", "0", []string{"M", "C"})
+
+	if userID != 1 {
+		query = query.Joins("inner join sys_role_menu rm on rm.menu_id = sys_menu.menu_id").
+			Joins("inner join sys_user_role ur on ur.role_id = rm.role_id").
+			Joins("inner join sys_role r on r.role_id = ur.role_id").
+			Where("ur.user_id = ? AND r.status = ? AND r.del_flag = ?", userID, "0", "0").
+			Distinct()
+	}
+
+	if err := query.Order("parent_id ASC, order_num ASC").Find(&menus).Error; err != nil {
+		return nil, err
+	}
+	return menus, nil
+}
+
 // GetByID 根据主键查询菜单，对标原项目 selectMenuById
 func (r *MenuRepo) GetByID(menuID int64) (*model.SysMenu, error) {
 	var menu model.SysMenu
