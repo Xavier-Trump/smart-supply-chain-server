@@ -100,6 +100,25 @@ func (h *WfInstanceHandler) Cancel(c *gin.Context) {
 	c.JSON(http.StatusOK, response.Success(nil))
 }
 
+// Revoke 撤回流程
+// POST /flowable/instance/revoke
+// 对标原项目 FlowTaskServiceImpl.revokeProcess()
+func (h *WfInstanceHandler) Revoke(c *gin.Context) {
+	var body struct {
+		InstanceID string `json:"instanceId" binding:"required"` // 流程实例ID
+	}
+	if err := c.ShouldBindJSON(&body); err != nil {
+		c.JSON(http.StatusOK, response.Error("参数格式错误"))
+		return
+	}
+
+	if err := h.svc.RevokeProcess(c, body.InstanceID); err != nil {
+		c.JSON(http.StatusOK, response.Error(err.Error()))
+		return
+	}
+	c.JSON(http.StatusOK, response.Success(nil))
+}
+
 // Remove 删除流程实例
 // DELETE /flowable/instance/:instanceIds
 func (h *WfInstanceHandler) Remove(c *gin.Context) {

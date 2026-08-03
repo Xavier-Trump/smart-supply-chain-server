@@ -297,6 +297,105 @@ func (s *WfInstanceService) CancelProcess(c *gin.Context, instanceID string) err
 	return nil
 }
 
+// RevokeProcess 撤回流程，对标原项目 FlowTaskServiceImpl.revokeProcess()
+//
+// 与取消申请（CancelProcess）的区别：
+//   取消申请 — 流程终止，实例状态变为已取消，流程作废
+//   撤回 — 流程回退到发起人节点，实例保持运行中，发起人可重新提交
+//
+// 业务逻辑：
+//  1. 校验流程实例存在且运行中
+//  2. 校验当前用户是发起人
+//  3. 校验存在活跃任务（流程未结束）
+//  4. 从 BPMN 图定位发起人节点（第一个 UserTask）
+//  5. 撤回当前活跃任务（完成 + 记录撤回历史）
+//  6. 在发起人节点重建待办任务（assignee=发起人）
+func (s *WfInstanceService) RevokeProcess(c *gin.Context, instanceID string) error {
+	loginUser, err := getLoginUser(c)
+	if err != nil {
+		return err
+	}
+
+	// 1. 校验流程实例存在且运行中
+	pi, err := s.instRepo.GetProcessInstanceByID(instanceID)
+	if err != nil {
+		return ErrProcessInstanceNotFound
+	}
+	if pi.Status != model.InstanceStatusRunning {
+		return errors.New("只有运行中的流程可以撤回")
+	}
+
+	// 2. 校验当前用户是发起人
+	if pi.StartUserID != loginUser.UserID {
+		return ErrNotProcessStarter
+	}
+
+	// 3. 校验存在活跃任务（流程未结束）
+	task, err := s.instRepo.GetActiveTaskByInstanceID(instanceID)
+	if err != nil {
+		return errors.New("流程未启动或已执行完成，无法撤回")
+	}
+
+	// 4. 获取流程定义 → 解析 BPMN → 定位发起人节点
+	pd, err := s.defRepo.GetProcessDefinitionByID(pi.ProcessDefinitionID)
+	if err != nil {
+		return fmt.Errorf("查询流程定义失败: %w", err)
+	}
+	bpmnModel, err := bpmn.Parse(pd.BPMNXML)
+	if err != nil {
+		return fmt.Errorf("解析 BPMN 失败: %w", err)
+	}
+	startEvent := bpmnModel.GetStartEvent()
+	if startEvent == nil {
+		return errors.New("流程定义缺少开始事件")
+	}
+	initiatorTask := s.findFirstUserTask(bpmnModel, startEvent.ID, make(map[string]bool))
+	if initiatorTask == nil {
+		return errors.New("无法找到发起人节点")
+	}
+
+	// 5. 撤回当前活跃任务（完成 + 记录撤回历史）
+	now := time.Now()
+	_ = s.instRepo.CompleteTask(task.ID)
+	_ = s.instRepo.SaveHistoricActivity(&model.HistoricActivity{
+		ID:                fmt.Sprintf("act_%s_%s_revoke_%d", instanceID, task.TaskDefinitionKey, now.UnixNano()),
+		ProcessInstanceID: instanceID,
+		ActivityID:        task.TaskDefinitionKey,
+		ActivityName:      task.Name,
+		ActivityType:      model.ActivityTypeUserTask,
+		Assignee:          task.Assignee,
+		StartTime:         task.CreateTime,
+		EndTime:           &now,
+		Comment:           fmt.Sprintf("%s 撤回了流程", loginUser.NickName),
+	})
+
+	// 6. 在发起人节点重建待办任务（assignee=发起人）
+	newTask := model.Task{
+		ID:                fmt.Sprintf("task_%s_%s_%d", instanceID, initiatorTask.ID, now.UnixNano()),
+		ProcessInstanceID: instanceID,
+		TaskDefinitionKey: initiatorTask.ID,
+		Name:              initiatorTask.Name,
+		Assignee:          fmt.Sprintf("%d", pi.StartUserID),
+		Status:            model.TaskStatusTodo,
+		CreateTime:        &now,
+	}
+	_ = s.instRepo.SaveTask(&newTask)
+
+	// 记录发起人节点开始的历史
+	_ = s.instRepo.SaveHistoricActivity(&model.HistoricActivity{
+		ID:                fmt.Sprintf("act_%s_%s_%d", instanceID, initiatorTask.ID, now.UnixNano()),
+		ProcessInstanceID: instanceID,
+		ActivityID:        initiatorTask.ID,
+		ActivityName:      initiatorTask.Name,
+		ActivityType:      model.ActivityTypeUserTask,
+		Assignee:          fmt.Sprintf("%d", pi.StartUserID),
+		StartTime:         &now,
+	})
+
+	log.Printf("[INFO] 流程 %s 已被发起人撤回，回到节点 %s", instanceID, initiatorTask.ID)
+	return nil
+}
+
 // DeleteProcessInstance 管理员删除流程实例
 func (s *WfInstanceService) DeleteProcessInstance(instanceID string) error {
 	pi, err := s.instRepo.GetProcessInstanceByID(instanceID)

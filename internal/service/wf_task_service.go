@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/bpmn"
@@ -370,6 +371,430 @@ func (s *WfTaskService) FindReturnableTasks(taskID string) ([]NextNodeInfo, erro
 	return result, nil
 }
 
+// ReturnTask 退回任务，对标原项目 FlowTaskServiceImpl.taskReturn()
+//
+// 与驳回的区别：
+//   驳回 — 系统从历史记录自动确定目标，无需串行校验
+//   退回 — 用户手动指定目标节点，必须校验串行关系
+//
+// 业务逻辑：
+//  1. 校验任务存在且为待办
+//  2. 校验当前用户是办理人
+//  3. 校验目标节点存在且为 UserTask
+//  4. 校验目标节点与当前节点为串行关系（IsSequentialReferTarget）
+//  5. 完成当前任务 → 记录退回历史
+//  6. 撤回目标节点之后的所有活跃任务（并行场景）
+//  7. 在目标节点重建待办任务 → 记录开始历史
+func (s *WfTaskService) ReturnTask(c *gin.Context, taskID, targetKey, comment string) error {
+	// 1. 校验任务
+	task, err := s.taskRepo.GetTaskByID(taskID)
+	if err != nil {
+		return ErrTaskNotFound
+	}
+	if task.Status != model.TaskStatusTodo {
+		return errors.New("任务已被处理，不能重复审批")
+	}
+
+	// 2. 校验当前用户是办理人
+	loginUser, err := getLoginUser(c)
+	if err != nil {
+		return err
+	}
+	assigneeStr := fmt.Sprintf("%d", loginUser.UserID)
+	if task.Assignee != "" && task.Assignee != assigneeStr {
+		if !containsAssignee(task.Assignee, assigneeStr) {
+			return errors.New("你不是当前任务的办理人，无法退回")
+		}
+	}
+
+	// 3. 获取流程定义 → 解析 BPMN
+	pi, err := s.instRepo.GetProcessInstanceByID(task.ProcessInstanceID)
+	if err != nil {
+		return fmt.Errorf("查询流程实例失败: %w", err)
+	}
+	pd, err := s.defRepo.GetProcessDefinitionByID(pi.ProcessDefinitionID)
+	if err != nil {
+		return fmt.Errorf("查询流程定义失败: %w", err)
+	}
+	bpmnModel, err := bpmn.Parse(pd.BPMNXML)
+	if err != nil {
+		return fmt.Errorf("解析 BPMN 失败: %w", err)
+	}
+
+	// 校验目标节点存在且为 UserTask
+	targetEl := bpmnModel.GetFlowElement(targetKey)
+	if targetEl == nil {
+		return errors.New("目标节点不存在")
+	}
+	if targetEl.Type != bpmn.ElementTypeUserTask {
+		return errors.New("目标节点不是用户任务节点，无法退回")
+	}
+
+	// 4. 串行关系校验
+	if !bpmnModel.IsSequentialReferTarget(task.TaskDefinitionKey, targetKey) {
+		return errors.New("当前节点相对于目标节点，不属于串行关系，无法退回")
+	}
+
+	now := time.Now()
+
+	// 5. 完成当前任务 + 记录退回历史
+	_ = s.instRepo.CompleteTask(taskID)
+	_ = s.instRepo.SaveHistoricActivity(&model.HistoricActivity{
+		ID:                fmt.Sprintf("act_%s_%s_return_%d", task.ProcessInstanceID, task.TaskDefinitionKey, now.UnixNano()),
+		ProcessInstanceID: task.ProcessInstanceID,
+		ActivityID:        task.TaskDefinitionKey,
+		ActivityName:      task.Name,
+		ActivityType:      model.ActivityTypeUserTask,
+		Assignee:          assigneeStr,
+		StartTime:         task.CreateTime,
+		EndTime:           &now,
+		Comment:           "退回: " + comment,
+	})
+
+	// 6. 撤回目标节点之后的所有活跃任务（并行场景）
+	activeTasks, _ := s.instRepo.ListActiveTasksByInstance(task.ProcessInstanceID)
+	for _, at := range activeTasks {
+		if at.ID != taskID {
+			_ = s.instRepo.CompleteTask(at.ID)
+			log.Printf("[INFO] 退回时撤回并行任务: %s (%s)", at.ID, at.Name)
+		}
+	}
+
+	// 7. 在目标节点重建待办任务
+	newTask := model.Task{
+		ID:                fmt.Sprintf("task_%s_%s_%s", task.ProcessInstanceID, targetKey, uuid.New().String()[:8]),
+		ProcessInstanceID: task.ProcessInstanceID,
+		TaskDefinitionKey: targetKey,
+		Name:              targetEl.Name,
+		Status:            model.TaskStatusTodo,
+		CreateTime:        &now,
+	}
+	// 保持目标节点原来的审批人分配方式（固定审批人场景）
+	if targetEl.Assignee != "" && targetEl.DataType == "fixed" {
+		if targetEl.Assignee == model.VarInitAssign {
+			allVars, _ := s.instRepo.GetProcessVariables(task.ProcessInstanceID)
+			if initID, ok := allVars[model.VarNameInitiator]; ok {
+				newTask.Assignee = fmt.Sprintf("%.0f", initID)
+			}
+		} else {
+			newTask.Assignee = targetEl.Assignee
+		}
+	}
+	_ = s.instRepo.SaveTask(&newTask)
+
+	// 记录目标节点开始的历史
+	_ = s.instRepo.SaveHistoricActivity(&model.HistoricActivity{
+		ID:                fmt.Sprintf("act_%s_%s_%d", task.ProcessInstanceID, targetKey, now.UnixNano()),
+		ProcessInstanceID: task.ProcessInstanceID,
+		ActivityID:        targetKey,
+		ActivityName:      targetEl.Name,
+		ActivityType:      model.ActivityTypeUserTask,
+		Assignee:          newTask.Assignee,
+		StartTime:         &now,
+	})
+
+	log.Printf("[INFO] 退回成功: 任务 %s 退回到 %s（%s）", taskID, targetKey, targetEl.Name)
+	return nil
+}
+
+// DelegateTask 委派任务，对标原项目 FlowTaskServiceImpl.delegateTask()
+//
+// 委派语义：当前办理人临时把任务交给他人处理，处理完后通过 resolveTask 归还
+// 与转办（assignTask）的区别：委派记录 owner，最终所有权仍归 owner
+//
+// 业务逻辑：
+//  1. 校验任务存在且为待办
+//  2. 校验当前用户是办理人
+//  3. 校验被委派人存在且不是自己
+//  4. 更新任务三字段：owner=当前办理人，assignee=被委派人，delegation_state=1
+//  5. 记录委派历史
+func (s *WfTaskService) DelegateTask(c *gin.Context, taskID, delegateUserID string) error {
+	// 1. 校验任务
+	task, err := s.taskRepo.GetTaskByID(taskID)
+	if err != nil {
+		return ErrTaskNotFound
+	}
+	if task.Status != model.TaskStatusTodo {
+		return errors.New("任务已被处理，不能重复委派")
+	}
+
+	// 2. 校验当前用户是办理人
+	loginUser, err := getLoginUser(c)
+	if err != nil {
+		return err
+	}
+	assigneeStr := fmt.Sprintf("%d", loginUser.UserID)
+	if task.Assignee != "" && task.Assignee != assigneeStr {
+		if !containsAssignee(task.Assignee, assigneeStr) {
+			return errors.New("你不是当前任务的办理人，无法委派")
+		}
+	}
+
+	// 3. 校验被委派人存在且不是自己
+	delegateID, err := strconv.ParseInt(delegateUserID, 10, 64)
+	if err != nil {
+		return errors.New("被委派人ID格式不正确")
+	}
+	delegateUser, err := s.userRepo.GetByID(delegateID)
+	if err != nil || delegateUser.UserID == 0 {
+		return errors.New("被委派人不存在")
+	}
+	if delegateID == loginUser.UserID {
+		return errors.New("不能委派给自己")
+	}
+
+	// 4. 更新任务：owner=当前办理人，assignee=被委派人，delegation_state=1
+	if err := s.taskRepo.UpdateTaskDelegate(taskID, assigneeStr, fmt.Sprintf("%d", delegateID)); err != nil {
+		return fmt.Errorf("委派任务失败: %w", err)
+	}
+
+	// 5. 记录委派历史
+	now := time.Now()
+	_ = s.instRepo.SaveHistoricActivity(&model.HistoricActivity{
+		ID:                fmt.Sprintf("act_%s_%s_delegate_%d", task.ProcessInstanceID, task.TaskDefinitionKey, now.UnixNano()),
+		ProcessInstanceID: task.ProcessInstanceID,
+		ActivityID:        task.TaskDefinitionKey,
+		ActivityName:      task.Name,
+		ActivityType:      model.ActivityTypeUserTask,
+		Assignee:          fmt.Sprintf("%d", delegateID),
+		StartTime:         task.CreateTime,
+		EndTime:           &now,
+		Comment:           fmt.Sprintf("%s 将任务委派给 %s", loginUser.NickName, delegateUser.NickName),
+	})
+
+	log.Printf("[INFO] 委派成功: 任务 %s 由 %s 委派给 %s", taskID, assigneeStr, delegateUserID)
+	return nil
+}
+
+// ResolveTask 归还任务，对标原项目 FlowTaskServiceImpl.resolveTask()
+// 被委派人处理完后，把任务归还给原办理人（owner）
+//
+// 业务逻辑：
+//  1. 校验任务存在且为待办
+//  2. 校验当前用户是被委派人（assignee）
+//  3. 校验任务处于委派状态（delegation_state == 1）
+//  4. 更新任务：assignee=owner，owner 清空，delegation_state=0
+//  5. 记录归还历史
+func (s *WfTaskService) ResolveTask(c *gin.Context, taskID string) error {
+	// 1. 校验任务
+	task, err := s.taskRepo.GetTaskByID(taskID)
+	if err != nil {
+		return ErrTaskNotFound
+	}
+	if task.Status != model.TaskStatusTodo {
+		return errors.New("任务已被处理，不能重复操作")
+	}
+
+	// 2. 校验当前用户是被委派人
+	loginUser, err := getLoginUser(c)
+	if err != nil {
+		return err
+	}
+	assigneeStr := fmt.Sprintf("%d", loginUser.UserID)
+	if task.Assignee != "" && task.Assignee != assigneeStr {
+		if !containsAssignee(task.Assignee, assigneeStr) {
+			return errors.New("你不是当前任务的办理人，无法归还")
+		}
+	}
+
+	return s.resolveTaskInternal(task, loginUser.NickName)
+}
+
+// resolveTaskInternal 归还任务的内部实现（供 ResolveTask 和 CompleteTask 复用）
+// 校验任务处于委派状态，然后执行归还操作
+func (s *WfTaskService) resolveTaskInternal(task *model.Task, resolverName string) error {
+	// 校验任务处于委派状态
+	if task.DelegationState != model.DelegationPending {
+		return errors.New("任务未处于委派状态，无需归还")
+	}
+	if task.Owner == "" {
+		return errors.New("任务缺少原办理人记录，无法归还")
+	}
+
+	// 执行归还：assignee 回到 owner，owner 清空，委派状态复位
+	if err := s.taskRepo.UpdateTaskResolve(task.ID); err != nil {
+		return fmt.Errorf("归还任务失败: %w", err)
+	}
+
+	// 记录归还历史
+	now := time.Now()
+	_ = s.instRepo.SaveHistoricActivity(&model.HistoricActivity{
+		ID:                fmt.Sprintf("act_%s_%s_resolve_%d", task.ProcessInstanceID, task.TaskDefinitionKey, now.UnixNano()),
+		ProcessInstanceID: task.ProcessInstanceID,
+		ActivityID:        task.TaskDefinitionKey,
+		ActivityName:      task.Name,
+		ActivityType:      model.ActivityTypeUserTask,
+		Assignee:          task.Owner,
+		StartTime:         task.CreateTime,
+		EndTime:           &now,
+		Comment:           fmt.Sprintf("任务由 %s 归还给原办理人", resolverName),
+	})
+
+	log.Printf("[INFO] 归还成功: 任务 %s 归还给原办理人 %s", task.ID, task.Owner)
+	return nil
+}
+
+// TransferTask 转办任务，对标原项目 FlowTaskServiceImpl.assignTask()
+//
+// 与委派（DelegateTask）的区别：
+//   委派 — 记录 owner，办完后归还，delegation_state=1
+//   转办 — 直接改 assignee，不设置 owner，不归还，delegation_state 保持 0
+//
+// 业务逻辑：
+//  1. 校验任务存在且为待办
+//  2. 校验当前用户是办理人
+//  3. 校验新办理人存在且不是自己
+//  4. 更新 assignee（不碰 owner 和 delegation_state）
+//  5. 记录转办历史
+func (s *WfTaskService) TransferTask(c *gin.Context, taskID, newAssigneeID string) error {
+	// 1. 校验任务
+	task, err := s.taskRepo.GetTaskByID(taskID)
+	if err != nil {
+		return ErrTaskNotFound
+	}
+	if task.Status != model.TaskStatusTodo {
+		return errors.New("任务已被处理，不能重复转办")
+	}
+
+	// 2. 校验当前用户是办理人
+	loginUser, err := getLoginUser(c)
+	if err != nil {
+		return err
+	}
+	assigneeStr := fmt.Sprintf("%d", loginUser.UserID)
+	if task.Assignee != "" && task.Assignee != assigneeStr {
+		if !containsAssignee(task.Assignee, assigneeStr) {
+			return errors.New("你不是当前任务的办理人，无法转办")
+		}
+	}
+
+	// 3. 校验新办理人存在且不是自己
+	newAssigneeIDInt, err := strconv.ParseInt(newAssigneeID, 10, 64)
+	if err != nil {
+		return errors.New("新办理人ID格式不正确")
+	}
+	newAssigneeUser, err := s.userRepo.GetByID(newAssigneeIDInt)
+	if err != nil || newAssigneeUser.UserID == 0 {
+		return errors.New("新办理人不存在")
+	}
+	if newAssigneeIDInt == loginUser.UserID {
+		return errors.New("不能转办给自己")
+	}
+
+	// 4. 直接更新 assignee，不设置 owner（转办是过户，不归还）
+	if err := s.taskRepo.UpdateTaskAssignee(taskID, fmt.Sprintf("%d", newAssigneeIDInt)); err != nil {
+		return fmt.Errorf("转办任务失败: %w", err)
+	}
+
+	// 5. 记录转办历史
+	now := time.Now()
+	_ = s.instRepo.SaveHistoricActivity(&model.HistoricActivity{
+		ID:                fmt.Sprintf("act_%s_%s_transfer_%d", task.ProcessInstanceID, task.TaskDefinitionKey, now.UnixNano()),
+		ProcessInstanceID: task.ProcessInstanceID,
+		ActivityID:        task.TaskDefinitionKey,
+		ActivityName:      task.Name,
+		ActivityType:      model.ActivityTypeUserTask,
+		Assignee:          fmt.Sprintf("%d", newAssigneeIDInt),
+		StartTime:         task.CreateTime,
+		EndTime:           &now,
+		Comment:           fmt.Sprintf("%s 将任务转办给 %s", loginUser.NickName, newAssigneeUser.NickName),
+	})
+
+	log.Printf("[INFO] 转办成功: 任务 %s 由 %s 转办给 %s", taskID, assigneeStr, newAssigneeID)
+	return nil
+}
+
+// ClaimTask 认领任务，对标原项目 FlowTaskServiceImpl.claim()
+// 从候选人池中抢单：任务创建时 assignee 为空、candidates 挂多个候选人，
+// 谁先认领谁就是办理人。认领后任务从其他候选人的待办列表中消失
+//
+// 业务逻辑：
+//  1. 校验任务存在且为待办
+//  2. 校验任务可认领（有候选人，或尚未被认领）
+//  3. 校验当前用户在候选人列表中
+//  4. assignee = 当前用户
+func (s *WfTaskService) ClaimTask(c *gin.Context, taskID string) error {
+	task, err := s.taskRepo.GetTaskByID(taskID)
+	if err != nil {
+		return ErrTaskNotFound
+	}
+	if task.Status != model.TaskStatusTodo {
+		return errors.New("任务已被处理，不能认领")
+	}
+
+	loginUser, err := getLoginUser(c)
+	if err != nil {
+		return err
+	}
+	assigneeStr := fmt.Sprintf("%d", loginUser.UserID)
+
+	// 已有人认领则不能再抢
+	if task.Assignee != "" && task.Assignee != assigneeStr {
+		return errors.New("任务已被他人认领")
+	}
+	// 已是自己认领，幂等返回成功
+	if task.Assignee == assigneeStr {
+		return nil
+	}
+
+	// 校验当前用户在候选人列表中
+	if task.Candidates != "" {
+		if !containsAssignee(task.Candidates, assigneeStr) {
+			return errors.New("你不是该任务的候选人，无法认领")
+		}
+	}
+
+	// 认领：assignee = 当前用户
+	if err := s.taskRepo.UpdateTaskAssignee(taskID, assigneeStr); err != nil {
+		return fmt.Errorf("认领任务失败: %w", err)
+	}
+
+	log.Printf("[INFO] 认领成功: 任务 %s 由 %s 认领", taskID, assigneeStr)
+	return nil
+}
+
+// UnclaimTask 取消认领任务，对标原项目 FlowTaskServiceImpl.unClaim()
+// 认领人放弃任务，assignee 清空，任务重新回到候选人池
+//
+// 业务逻辑：
+//  1. 校验任务存在且为待办
+//  2. 校验当前用户是办理人（只能取消自己的认领）
+//  3. 校验任务有候选人（无候选人的个人任务不能取消认领，否则无人处理）
+//  4. assignee 清空
+func (s *WfTaskService) UnclaimTask(c *gin.Context, taskID string) error {
+	task, err := s.taskRepo.GetTaskByID(taskID)
+	if err != nil {
+		return ErrTaskNotFound
+	}
+	if task.Status != model.TaskStatusTodo {
+		return errors.New("任务已被处理，不能取消认领")
+	}
+
+	loginUser, err := getLoginUser(c)
+	if err != nil {
+		return err
+	}
+	assigneeStr := fmt.Sprintf("%d", loginUser.UserID)
+
+	// 只能取消自己的认领
+	if task.Assignee != assigneeStr {
+		return errors.New("你不是当前任务的办理人，无法取消认领")
+	}
+
+	// 没有候选人的个人任务不能取消认领（否则没人能处理）
+	if task.Candidates == "" {
+		return errors.New("任务没有候选人，不能取消认领")
+	}
+
+	// 取消认领：assignee 清空，回到候选人池
+	if err := s.taskRepo.UpdateTaskAssignee(taskID, ""); err != nil {
+		return fmt.Errorf("取消认领失败: %w", err)
+	}
+
+	log.Printf("[INFO] 取消认领成功: 任务 %s 已回到候选人池", taskID)
+	return nil
+}
+
 // CompleteTask 审批通过，对标原项目 FlowTaskServiceImpl.complete()
 // 核心流程：
 //  1. 校验任务存在且为待办状态
@@ -401,6 +826,16 @@ func (s *WfTaskService) CompleteTask(c *gin.Context, taskID string, comment stri
 		if !containsAssignee(task.Assignee, assigneeStr) {
 			return errors.New("你不是当前任务的办理人，无法审批")
 		}
+	}
+
+	// 2.5 委派状态检查：被委派人点"审批通过"时，自动归还给原办理人，流程不前进
+	// 对标原项目 complete() 中的 DelegationState.PENDING 判断
+	if task.DelegationState == model.DelegationPending {
+		if err := s.resolveTaskInternal(task, loginUser.NickName); err != nil {
+			return err
+		}
+		log.Printf("[INFO] 委派中任务 %s 被被委派人审批，自动归还给原办理人 %s", taskID, task.Owner)
+		return nil
 	}
 
 	now := time.Now()
@@ -532,6 +967,10 @@ func (s *WfTaskService) forwardWalk(bpmnModel *bpmn.BPMNModel, currentID string,
 				} else {
 					task.Assignee = target.Assignee
 				}
+			}
+			// 候选人：assignee 留空，candidates 记录候选人列表（组任务池，认领后才有办理人）
+			if len(target.CandidateUsers) > 0 {
+				task.Candidates = strings.Join(target.CandidateUsers, ",")
 			}
 			_ = s.instRepo.SaveTask(&task)
 

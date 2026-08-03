@@ -280,3 +280,52 @@ func intersectUserTaskSlices(a, b []*FlowElement) []*FlowElement {
 	}
 	return result
 }
+
+// IsSequentialReferTarget 判断目标节点相对于当前节点是否为串行关系
+// 对标原项目 FlowableUtils.iteratorCheckSequentialReferTarget()
+//
+// 退回操作的前置校验：用户手动指定的目标节点必须在当前节点的"必经之路"上
+// 从当前节点沿入口连线向上扫描，每条分支都必须能到达目标节点
+// 如果某条分支走到开始事件还没遇到目标节点 → 非串行，拒绝退回
+//
+// 串行 ✓：
+//
+//	task_C → task_B → gateway → task_manager(=target) → task_apply → start
+//
+// 并行 ✗：
+//
+//	task_C → task_B → gateway(并行) → task_A → start   ← task_A 分支到顶没遇到 target
+func (m *BPMNModel) IsSequentialReferTarget(currentID, targetID string) bool {
+	return m.checkSequentialReferTargetDFS(currentID, targetID, make(map[string]bool))
+}
+
+// checkSequentialReferTargetDFS 串行校验的递归实现
+// 沿入口连线向上 DFS，遇到目标节点则完成该分支，到达开始事件则判定非串行
+func (m *BPMNModel) checkSequentialReferTargetDFS(currentID, targetID string, visited map[string]bool) bool {
+	inFlows := m.GetIncomingSequenceFlows(currentID)
+	for _, sf := range inFlows {
+		if visited[sf.ID] {
+			continue
+		}
+		visited[sf.ID] = true
+
+		source := m.FlowElements[sf.SourceRef]
+		if source == nil {
+			continue
+		}
+
+		// 这条分支遇到了目标节点 → 该分支满足串行，检查下一条分支
+		if source.ID == targetID {
+			continue
+		}
+		// 到达开始事件还没遇到目标 → 非串行
+		if source.Type == ElementTypeStartEvent {
+			return false
+		}
+		// 递归向上检查
+		if !m.checkSequentialReferTargetDFS(source.ID, targetID, visited) {
+			return false
+		}
+	}
+	return true
+}

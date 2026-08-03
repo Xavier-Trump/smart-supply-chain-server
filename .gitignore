@@ -30,4 +30,7 @@ vendor/
 # Build
 /bin/
 /tmp/
-C:\Users\15866\AppData\Local\Temp\test_output.txt
+
+# Stray test output (was accidentally committed once)
+C:Users15866AppDataLocalTemptest_output.txt
+test_output.txt

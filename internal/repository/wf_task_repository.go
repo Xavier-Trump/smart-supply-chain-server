@@ -20,14 +20,17 @@ func NewWfTaskRepo(db *gorm.DB) *WfTaskRepo {
 
 // ListTodoTasks 待办列表查询（分页）
 // assignee 使用 LIKE 模糊匹配，因为会签场景下 assignee 可以是逗号分隔的多用户列表（如 "101,103"）
+// candidates 匹配候选人池：认领前 assignee 为空，候选人也应在待办列表可见
 // keyword 按流程定义名称搜索，需 JOIN wf_process_instance + wf_process_definition
 func (r *WfTaskRepo) ListTodoTasks(userID int64, keyword string, page, pageSize int) ([]model.Task, int64, error) {
 	var total int64
 	var list []model.Task
 
+	// 个人任务（assignee 匹配）或候选池任务（candidates 匹配）都算待办
+	userStr := fmt.Sprintf("%d", userID)
 	query := r.db.Model(&model.Task{}).
 		Where("wf_task.status = ?", model.TaskStatusTodo).
-		Where("wf_task.assignee LIKE ?", fmt.Sprintf("%%%d%%", userID))
+		Where("wf_task.assignee LIKE ? OR wf_task.candidates LIKE ?", "%"+userStr+"%", "%"+userStr+"%")
 
 	if keyword != "" {
 		query = query.
@@ -92,4 +95,30 @@ func (r *WfTaskRepo) GetTaskByID(taskID string) (*model.Task, error) {
 func (r *WfTaskRepo) UpdateTaskAssignee(taskID string, assignee string) error {
 	return r.db.Model(&model.Task{}).Where("id = ?", taskID).
 		Update("assignee", assignee).Error
+}
+
+// UpdateTaskDelegate 委派任务：设置 owner + 新的 assignee + delegation_state=1
+// 对标原项目 taskService.delegateTask(taskId, assignee)
+// owner 记录原办理人，任务完成后通过 resolveTask 归还给 owner
+func (r *WfTaskRepo) UpdateTaskDelegate(taskID, owner, assignee string) error {
+	return r.db.Model(&model.Task{}).Where("id = ?", taskID).Updates(map[string]interface{}{
+		"owner":            owner,
+		"assignee":         assignee,
+		"delegation_state": model.DelegationPending,
+	}).Error
+}
+
+// UpdateTaskResolve 归还任务：assignee 恢复到 owner，清空 owner 与委派状态
+// 对标原项目 taskService.resolveTask(taskId)
+func (r *WfTaskRepo) UpdateTaskResolve(taskID string) error {
+	// 先从数据库取回任务拿到 owner，再把 assignee 置回 owner
+	var task model.Task
+	if err := r.db.Where("id = ?", taskID).First(&task).Error; err != nil {
+		return err
+	}
+	return r.db.Model(&model.Task{}).Where("id = ?", taskID).Updates(map[string]interface{}{
+		"assignee":         task.Owner,
+		"owner":            "",
+		"delegation_state": model.DelegationNormal,
+	}).Error
 }

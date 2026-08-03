@@ -173,6 +173,7 @@ func main() {
 	auth.GET("/flowable/instance/myProcess", middleware.RequirePermission("flowable:instance:list"), wfInstHandler.MyProcess)
 	auth.GET("/flowable/instance/:instanceId", middleware.RequirePermission("flowable:instance:query"), wfInstHandler.GetInfo)
 	auth.POST("/flowable/instance/cancel", middleware.RequirePermission("flowable:instance:cancel"), wfInstHandler.Cancel)
+	auth.POST("/flowable/instance/revoke", middleware.RequirePermission("flowable:instance:cancel"), wfInstHandler.Revoke)
 	auth.DELETE("/flowable/instance/:instanceIds", middleware.RequirePermission("flowable:instance:remove"), wfInstHandler.Remove)
 
 	// 流程任务管理（Day 7）
@@ -180,7 +181,13 @@ func main() {
 	auth.GET("/flowable/task/finishedList", middleware.RequirePermission("flowable:task:list"), wfTaskHandler.FinishedList)
 	auth.POST("/flowable/task/complete", middleware.RequirePermission("flowable:task:complete"), wfTaskHandler.Complete)
 	auth.POST("/flowable/task/reject", middleware.RequirePermission("flowable:task:complete"), wfTaskHandler.Reject)
+	auth.POST("/flowable/task/return", middleware.RequirePermission("flowable:task:complete"), wfTaskHandler.Return)
 	auth.POST("/flowable/task/returnList", middleware.RequirePermission("flowable:task:query"), wfTaskHandler.ReturnList)
+	auth.POST("/flowable/task/delegateTask", middleware.RequirePermission("flowable:task:complete"), wfTaskHandler.DelegateTask)
+	auth.POST("/flowable/task/resolveTask", middleware.RequirePermission("flowable:task:complete"), wfTaskHandler.ResolveTask)
+	auth.POST("/flowable/task/assignTask", middleware.RequirePermission("flowable:task:complete"), wfTaskHandler.TransferTask)
+	auth.POST("/flowable/task/claim", middleware.RequirePermission("flowable:task:complete"), wfTaskHandler.Claim)
+	auth.POST("/flowable/task/unClaim", middleware.RequirePermission("flowable:task:complete"), wfTaskHandler.Unclaim)
 	auth.POST("/flowable/task/nextFlowNode", middleware.RequirePermission("flowable:task:query"), wfTaskHandler.NextFlowNode)
 	auth.POST("/flowable/task/nextFlowNodeByStart", middleware.RequirePermission("flowable:task:query"), wfTaskHandler.NextFlowNodeByStart)
 	auth.GET("/flowable/task/:taskId", middleware.RequirePermission("flowable:task:query"), wfTaskHandler.GetTaskByID)

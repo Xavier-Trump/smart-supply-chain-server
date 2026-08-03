@@ -174,6 +174,166 @@ func (h *WfTaskHandler) Reject(c *gin.Context) {
 	c.JSON(http.StatusOK, response.SuccessWithMsg("驳回成功", nil))
 }
 
+// Return 退回任务
+// POST /flowable/task/return
+// 对标原项目 FlowTaskController.taskReturn()
+//
+// 请求体：{"taskId": "task_xxx", "targetKey": "task_manager", "comment": "请重新填写"}
+func (h *WfTaskHandler) Return(c *gin.Context) {
+	var body struct {
+		TaskID    string `json:"taskId" binding:"required"`    // 任务ID
+		TargetKey string `json:"targetKey" binding:"required"` // 退回目标节点ID
+		Comment   string `json:"comment"`                      // 退回意见
+	}
+	if err := c.ShouldBindJSON(&body); err != nil {
+		c.JSON(http.StatusOK, response.Error("参数格式错误：taskId 和 targetKey 不能为空"))
+		return
+	}
+
+	if err := h.svc.ReturnTask(c, body.TaskID, body.TargetKey, body.Comment); err != nil {
+		if err == service.ErrTaskNotFound {
+			c.JSON(http.StatusOK, response.Warn("任务不存在或已被处理"))
+			return
+		}
+		c.JSON(http.StatusOK, response.Error("退回失败: "+err.Error()))
+		return
+	}
+
+	c.JSON(http.StatusOK, response.SuccessWithMsg("退回成功", nil))
+}
+
+// DelegateTask 委派任务
+// POST /flowable/task/delegateTask
+// 对标原项目 FlowTaskController.delegate()
+//
+// 请求体：{"taskId": "task_xxx", "assignee": "102"}
+func (h *WfTaskHandler) DelegateTask(c *gin.Context) {
+	var body struct {
+		TaskID   string `json:"taskId" binding:"required"`   // 任务ID
+		Assignee string `json:"assignee" binding:"required"` // 被委派人ID
+	}
+	if err := c.ShouldBindJSON(&body); err != nil {
+		c.JSON(http.StatusOK, response.Error("参数格式错误：taskId 和 assignee 不能为空"))
+		return
+	}
+
+	if err := h.svc.DelegateTask(c, body.TaskID, body.Assignee); err != nil {
+		if err == service.ErrTaskNotFound {
+			c.JSON(http.StatusOK, response.Warn("任务不存在或已被处理"))
+			return
+		}
+		c.JSON(http.StatusOK, response.Error("委派失败: "+err.Error()))
+		return
+	}
+
+	c.JSON(http.StatusOK, response.SuccessWithMsg("委派成功", nil))
+}
+
+// ResolveTask 归还任务
+// POST /flowable/task/resolveTask
+// 对标原项目 FlowTaskController.resolveTask()
+//
+// 请求体：{"taskId": "task_xxx"}
+func (h *WfTaskHandler) ResolveTask(c *gin.Context) {
+	var body struct {
+		TaskID string `json:"taskId" binding:"required"` // 任务ID
+	}
+	if err := c.ShouldBindJSON(&body); err != nil {
+		c.JSON(http.StatusOK, response.Error("参数格式错误：taskId 不能为空"))
+		return
+	}
+
+	if err := h.svc.ResolveTask(c, body.TaskID); err != nil {
+		if err == service.ErrTaskNotFound {
+			c.JSON(http.StatusOK, response.Warn("任务不存在或已被处理"))
+			return
+		}
+		c.JSON(http.StatusOK, response.Error("归还失败: "+err.Error()))
+		return
+	}
+
+	c.JSON(http.StatusOK, response.SuccessWithMsg("归还成功", nil))
+}
+
+// TransferTask 转办任务
+// POST /flowable/task/assignTask
+// 对标原项目 FlowTaskController.assign()
+//
+// 请求体：{"taskId": "task_xxx", "assignee": "102"}
+func (h *WfTaskHandler) TransferTask(c *gin.Context) {
+	var body struct {
+		TaskID   string `json:"taskId" binding:"required"`   // 任务ID
+		Assignee string `json:"assignee" binding:"required"` // 新办理人ID
+	}
+	if err := c.ShouldBindJSON(&body); err != nil {
+		c.JSON(http.StatusOK, response.Error("参数格式错误：taskId 和 assignee 不能为空"))
+		return
+	}
+
+	if err := h.svc.TransferTask(c, body.TaskID, body.Assignee); err != nil {
+		if err == service.ErrTaskNotFound {
+			c.JSON(http.StatusOK, response.Warn("任务不存在或已被处理"))
+			return
+		}
+		c.JSON(http.StatusOK, response.Error("转办失败: "+err.Error()))
+		return
+	}
+
+	c.JSON(http.StatusOK, response.SuccessWithMsg("转办成功", nil))
+}
+
+// Claim 认领任务
+// POST /flowable/task/claim
+// 对标原项目 FlowTaskController.claim()
+//
+// 请求体：{"taskId": "task_xxx"}
+func (h *WfTaskHandler) Claim(c *gin.Context) {
+	var body struct {
+		TaskID string `json:"taskId" binding:"required"` // 任务ID
+	}
+	if err := c.ShouldBindJSON(&body); err != nil {
+		c.JSON(http.StatusOK, response.Error("参数格式错误：taskId 不能为空"))
+		return
+	}
+
+	if err := h.svc.ClaimTask(c, body.TaskID); err != nil {
+		if err == service.ErrTaskNotFound {
+			c.JSON(http.StatusOK, response.Warn("任务不存在或已被处理"))
+			return
+		}
+		c.JSON(http.StatusOK, response.Error("认领失败: "+err.Error()))
+		return
+	}
+
+	c.JSON(http.StatusOK, response.SuccessWithMsg("认领成功", nil))
+}
+
+// Unclaim 取消认领任务
+// POST /flowable/task/unClaim
+// 对标原项目 FlowTaskController.unClaim()
+//
+// 请求体：{"taskId": "task_xxx"}
+func (h *WfTaskHandler) Unclaim(c *gin.Context) {
+	var body struct {
+		TaskID string `json:"taskId" binding:"required"` // 任务ID
+	}
+	if err := c.ShouldBindJSON(&body); err != nil {
+		c.JSON(http.StatusOK, response.Error("参数格式错误：taskId 不能为空"))
+		return
+	}
+
+	if err := h.svc.UnclaimTask(c, body.TaskID); err != nil {
+		if err == service.ErrTaskNotFound {
+			c.JSON(http.StatusOK, response.Warn("任务不存在或已被处理"))
+			return
+		}
+		c.JSON(http.StatusOK, response.Error("取消认领失败: "+err.Error()))
+		return
+	}
+
+	c.JSON(http.StatusOK, response.SuccessWithMsg("取消认领成功", nil))
+}
+
 // ReturnList 获取可驳回的节点列表
 // POST /flowable/task/returnList
 // 对标原项目 FlowTaskController.findReturnTaskList()
