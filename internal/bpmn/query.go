@@ -181,3 +181,102 @@ func (m *BPMNModel) findParentUserTasksDFS(currentID string, visited map[string]
 		}
 	}
 }
+
+// FindReturnableUserTasks 查找可退回的 UserTask 节点（所有路径的交集）
+// 对标原项目 FlowableUtils.findRoad() + List.retainAll()
+//
+// 与 FindParentUserTasks 的区别：
+//   FindParentUserTasks — 返回所有父级节点的并集（驳回用）
+//   FindReturnableUserTasks — 返回所有路径的交集（退回用，更严格）
+//
+// 算法：
+//  1. 从当前节点沿入口连线反向 DFS，找到所有从起始到当前的完整路径
+//  2. 每条路径包含沿途经过的 UserTask 节点
+//  3. 取所有路径的交集 —— 只有在所有路径上都出现的节点才能安全退回
+//
+// 举例（并行网关场景）：
+//
+//	                ┌──→ task_A
+//	task_start ──→ gateway
+//	                └──→ task_B → task_C ← 当前
+//
+//	路径1: [task_start, task_A]
+//	路径2: [task_start, task_B]
+//	交集:  [task_start]  ← 只有发起人可在所有路径上被退回
+func (m *BPMNModel) FindReturnableUserTasks(currentID string) []*FlowElement {
+	roads := m.findRoad(currentID, nil, make(map[string]bool), nil)
+	if len(roads) == 0 {
+		return nil
+	}
+
+	// 取所有路径的交集
+	result := roads[0]
+	for i := 1; i < len(roads); i++ {
+		result = intersectUserTaskSlices(result, roads[i])
+	}
+	return result
+}
+
+// findRoad 从当前节点沿入口连线向上 DFS，收集从起始到当前的所有完整路径
+// 对标原项目 FlowableUtils.findRoad()
+//
+// 每条入口连线独立递归，各自维护 passRoads 的副本
+// 到达开始事件（没有入口连线）时保存一条完整路径
+//
+// 参数：
+//
+//	passRoads — 当前路径上已收集的 UserTask 节点
+//	visited   — 已访问的连线 ID，防止循环
+//	roads     — 累积的所有路径
+func (m *BPMNModel) findRoad(currentID string, passRoads []*FlowElement, visited map[string]bool, roads [][]*FlowElement) [][]*FlowElement {
+	if roads == nil {
+		roads = make([][]*FlowElement, 0)
+	}
+
+	inFlows := m.GetIncomingSequenceFlows(currentID)
+	if len(inFlows) == 0 {
+		// 到达顶部（开始事件），保存当前路径的副本
+		road := make([]*FlowElement, len(passRoads))
+		copy(road, passRoads)
+		roads = append(roads, road)
+		return roads
+	}
+
+	for _, sf := range inFlows {
+		if visited[sf.ID] {
+			continue
+		}
+		visited[sf.ID] = true
+
+		source := m.FlowElements[sf.SourceRef]
+		if source == nil {
+			continue
+		}
+
+		// 为每条分支创建 passRoads 的独立副本
+		newPassRoads := make([]*FlowElement, len(passRoads))
+		copy(newPassRoads, passRoads)
+
+		if source.Type == ElementTypeUserTask {
+			newPassRoads = append(newPassRoads, source)
+		}
+
+		roads = m.findRoad(source.ID, newPassRoads, visited, roads)
+	}
+	return roads
+}
+
+// intersectUserTaskSlices 取两个 UserTask 切片的交集（按 ID 匹配）
+func intersectUserTaskSlices(a, b []*FlowElement) []*FlowElement {
+	set := make(map[string]*FlowElement, len(b))
+	for _, el := range b {
+		set[el.ID] = el
+	}
+	var result []*FlowElement
+	for _, el := range a {
+		if _, ok := set[el.ID]; ok {
+			result = append(result, el)
+		}
+	}
+	return result
+}

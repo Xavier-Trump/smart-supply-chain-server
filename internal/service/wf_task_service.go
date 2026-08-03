@@ -332,8 +332,9 @@ func (s *WfTaskService) RejectTask(c *gin.Context, taskID string, comment string
 	return nil
 }
 
-// FindReturnableTasks 获取可驳回的节点列表，对标原项目 FlowTaskServiceImpl.findReturnTaskList()
-// 返回当前节点之前经过的所有 UserTask 节点信息
+// FindReturnableTasks 获取可退回的节点列表，对标原项目 FlowTaskServiceImpl.findReturnTaskList()
+// 与驳回用的 FindParentUserTasks 不同，这里取所有路径上 UserTask 的"交集"
+// 只有所有路径上都存在的节点才可以安全退回（串行关系）
 func (s *WfTaskService) FindReturnableTasks(taskID string) ([]NextNodeInfo, error) {
 	task, err := s.taskRepo.GetTaskByID(taskID)
 	if err != nil {
@@ -353,10 +354,11 @@ func (s *WfTaskService) FindReturnableTasks(taskID string) ([]NextNodeInfo, erro
 		return nil, fmt.Errorf("解析 BPMN 失败: %w", err)
 	}
 
-	parentTasks := bpmnModel.FindParentUserTasks(task.TaskDefinitionKey)
+	// 使用 FindReturnableUserTasks 取所有路径交集，而非 FindParentUserTasks 取并集
+	returnableTasks := bpmnModel.FindReturnableUserTasks(task.TaskDefinitionKey)
 
 	var result []NextNodeInfo
-	for _, pt := range parentTasks {
+	for _, pt := range returnableTasks {
 		result = append(result, NextNodeInfo{
 			NodeID:   pt.ID,
 			NodeName: pt.Name,
