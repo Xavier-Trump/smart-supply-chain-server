@@ -2,6 +2,7 @@ package repository
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/model"
 	"gorm.io/gorm"
@@ -121,4 +122,46 @@ func (r *WfTaskRepo) UpdateTaskResolve(taskID string) error {
 		"owner":            "",
 		"delegation_state": model.DelegationNormal,
 	}).Error
+}
+
+// AppendTaskAssignees 加签：把新审批人追加到任务的 assignee 逗号分隔列表
+// 会签场景下 assignee 是逗号分隔的多用户字符串（如 "101,103"）
+// 加签就是往列表末尾追加新用户，去重逻辑在 service 层完成，这里只做追加
+// 用 CASE 兜底空 assignee 的场景，避免 CONCAT 产生前导逗号
+func (r *WfTaskRepo) AppendTaskAssignees(taskID string, userIDs []string) error {
+	// 为空则直接返回，不产生无意义的更新
+	if len(userIDs) == 0 {
+		return nil
+	}
+	joined := strings.Join(userIDs, ",")
+	return r.db.Model(&model.Task{}).Where("id = ?", taskID).
+		Update("assignee", gorm.Expr("CASE WHEN assignee IS NULL OR assignee = '' THEN ? ELSE CONCAT(assignee, ',', ?) END", joined, joined)).Error
+}
+
+// RemoveTaskAssignees 减签：从任务的 assignee 逗号分隔列表移除指定用户并更新数据库
+// 会签场景下 assignee 是逗号分隔的多用户字符串（如 "101,103"）
+// 减签就是把这串中的指定用户剔除，其余成员顺序保持不变，不删除 Task 行
+// 幂等：被移除用户不在列表中时直接忽略，不影响其余成员
+// 边界校验（至少保留一人）由 service 层完成，这里只做机械的字符串剔除
+func (r *WfTaskRepo) RemoveTaskAssignees(taskID string, userIDs []string) error {
+	// 只查 assignee 一列，避免加载整行任务数据
+	var task model.Task
+	if err := r.db.Select("assignee").Where("id = ?", taskID).First(&task).Error; err != nil {
+		return err
+	}
+	removeSet := make(map[string]bool, len(userIDs))
+	for _, uid := range userIDs {
+		removeSet[uid] = true
+	}
+	// 遍历原列表，跳过待移除用户，保留其余成员
+	var remaining []string
+	for _, part := range strings.Split(task.Assignee, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" || removeSet[part] {
+			continue
+		}
+		remaining = append(remaining, part)
+	}
+	newAssignee := strings.Join(remaining, ",")
+	return r.db.Model(&model.Task{}).Where("id = ?", taskID).Update("assignee", newAssignee).Error
 }

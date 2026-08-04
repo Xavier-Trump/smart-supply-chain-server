@@ -1,7 +1,9 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/service"
 	"github.com/Xavier-Trump/smart-supply-chain-server/pkg/response"
@@ -52,6 +54,36 @@ func (h *WfTaskHandler) FinishedList(c *gin.Context) {
 	c.JSON(http.StatusOK, response.Page(total, list))
 }
 
+// FlowRecord 流程流转记录查询
+// GET /flowable/task/flowRecord
+// 对标原项目 FlowTaskController.flowRecord()
+//
+// 入参（query 参数）：procInsId 流程实例ID
+// 返回结构：data.flowList 为流转记录数组，按时间倒序（最新在前）
+func (h *WfTaskHandler) FlowRecord(c *gin.Context) {
+	procInsID := c.Query("procInsId")
+	if strings.TrimSpace(procInsID) == "" {
+		c.JSON(http.StatusOK, response.Error("流程实例ID不能为空"))
+		return
+	}
+
+	list, err := h.svc.GetFlowRecord(procInsID)
+	if err != nil {
+		if errors.Is(err, service.ErrProcessInstanceNotFound) {
+			c.JSON(http.StatusOK, response.Warn("流程实例不存在"))
+			return
+		}
+		if errors.Is(err, service.ErrFlowRecordInstEmpty) {
+			c.JSON(http.StatusOK, response.Error("流程实例ID不能为空"))
+			return
+		}
+		c.JSON(http.StatusOK, response.Error(err.Error()))
+		return
+	}
+
+	c.JSON(http.StatusOK, response.Success(gin.H{"flowList": list}))
+}
+
 // GetTaskByID 查询单个任务详情（为后续审批做准备）
 // GET /flowable/task/:taskId
 func (h *WfTaskHandler) GetTaskByID(c *gin.Context) {
@@ -73,7 +105,7 @@ func (h *WfTaskHandler) Complete(c *gin.Context) {
 	var body struct {
 		TaskID    string                 `json:"taskId" binding:"required"` // 任务ID
 		Comment   string                 `json:"comment"`                   // 审批意见
-		Variables map[string]interface{} `json:"variables"`                // 流程变量（如指定下一节点审批人）
+		Variables map[string]interface{} `json:"variables"`                 // 流程变量（如指定下一节点审批人）
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
 		c.JSON(http.StatusOK, response.Error("参数格式错误：taskId 不能为空"))
@@ -332,6 +364,76 @@ func (h *WfTaskHandler) Unclaim(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, response.SuccessWithMsg("取消认领成功", nil))
+}
+
+// AddSign 加签
+// POST /flowable/task/addSign
+// 对标原项目 FlowTaskController.addMultiInstanceExecution()
+//
+// 请求体：{"taskId": "task_xxx", "userIds": ["102", "105"]}
+func (h *WfTaskHandler) AddSign(c *gin.Context) {
+	var body struct {
+		TaskID  string   `json:"taskId" binding:"required"`  // 任务ID
+		UserIDs []string `json:"userIds" binding:"required"` // 加签审批人ID列表
+	}
+	if err := c.ShouldBindJSON(&body); err != nil {
+		c.JSON(http.StatusOK, response.Error("参数格式错误：taskId 和 userIds 不能为空"))
+		return
+	}
+	if len(body.UserIDs) == 0 {
+		c.JSON(http.StatusOK, response.Error("参数格式错误：加签用户不能为空"))
+		return
+	}
+
+	if err := h.svc.AddSign(c, body.TaskID, body.UserIDs); err != nil {
+		if errors.Is(err, service.ErrTaskNotFound) {
+			c.JSON(http.StatusOK, response.Warn("任务不存在或已被处理"))
+			return
+		}
+		if errors.Is(err, service.ErrSignUserNotFound) {
+			c.JSON(http.StatusOK, response.Warn("加签用户不存在"))
+			return
+		}
+		c.JSON(http.StatusOK, response.Error("加签失败: "+err.Error()))
+		return
+	}
+
+	c.JSON(http.StatusOK, response.SuccessWithMsg("加签成功", nil))
+}
+
+// RemoveSign 减签
+// POST /flowable/task/removeSign
+// 对标原项目 FlowTaskController.deleteMultiInstanceExecution()
+//
+// 请求体：{"taskId": "task_xxx", "userId": "105"}
+func (h *WfTaskHandler) RemoveSign(c *gin.Context) {
+	var body struct {
+		TaskID string `json:"taskId" binding:"required"` // 任务ID
+		UserID string `json:"userId" binding:"required"` // 被减签用户ID
+	}
+	if err := c.ShouldBindJSON(&body); err != nil {
+		c.JSON(http.StatusOK, response.Error("参数格式错误：taskId 和 userId 不能为空"))
+		return
+	}
+	if strings.TrimSpace(body.UserID) == "" {
+		c.JSON(http.StatusOK, response.Error("参数格式错误：被减签用户不能为空"))
+		return
+	}
+
+	if err := h.svc.RemoveSign(c, body.TaskID, body.UserID); err != nil {
+		if errors.Is(err, service.ErrTaskNotFound) {
+			c.JSON(http.StatusOK, response.Warn("任务不存在或已被处理"))
+			return
+		}
+		if errors.Is(err, service.ErrRemoveUserNotIn) {
+			c.JSON(http.StatusOK, response.Warn("被减签用户不是当前会签成员"))
+			return
+		}
+		c.JSON(http.StatusOK, response.Error("减签失败: "+err.Error()))
+		return
+	}
+
+	c.JSON(http.StatusOK, response.SuccessWithMsg("减签成功", nil))
 }
 
 // ReturnList 获取可驳回的节点列表

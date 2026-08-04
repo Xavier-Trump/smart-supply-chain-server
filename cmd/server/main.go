@@ -83,10 +83,12 @@ func main() {
 	wfDefSvc := service.NewWfDefinitionService(wfDefRepo)
 	wfDefHandler := handler.NewWfDefinitionHandler(wfDefSvc)
 	wfInstRepo := repository.NewWfInstanceRepo(database.DB)
-	wfInstSvc := service.NewWfInstanceService(wfInstRepo, wfDefRepo)
+	// 自定义表达式函数工厂（Day 9.6）——把用户/角色仓库注入，供 flowEl 查询部门负责人
+	flowElBuilder := service.NewFlowElBuilder(userRepo, roleRepo)
+	wfInstSvc := service.NewWfInstanceService(wfInstRepo, wfDefRepo, flowElBuilder)
 	wfInstHandler := handler.NewWfInstanceHandler(wfInstSvc)
 	wfTaskRepo := repository.NewWfTaskRepo(database.DB)
-	wfTaskSvc := service.NewWfTaskService(wfTaskRepo, wfInstRepo, wfDefRepo, userRepo, deptRepo)
+	wfTaskSvc := service.NewWfTaskService(wfTaskRepo, wfInstRepo, wfDefRepo, userRepo, deptRepo, flowElBuilder)
 	wfTaskHandler := handler.NewWfTaskHandler(wfTaskSvc)
 
 	// 初始化认证中间件
@@ -179,6 +181,7 @@ func main() {
 	// 流程任务管理（Day 7）
 	auth.GET("/flowable/task/todoList", middleware.RequirePermission("flowable:task:list"), wfTaskHandler.TodoList)
 	auth.GET("/flowable/task/finishedList", middleware.RequirePermission("flowable:task:list"), wfTaskHandler.FinishedList)
+	auth.GET("/flowable/task/flowRecord", middleware.RequirePermission("flowable:task:list"), wfTaskHandler.FlowRecord)
 	auth.POST("/flowable/task/complete", middleware.RequirePermission("flowable:task:complete"), wfTaskHandler.Complete)
 	auth.POST("/flowable/task/reject", middleware.RequirePermission("flowable:task:complete"), wfTaskHandler.Reject)
 	auth.POST("/flowable/task/return", middleware.RequirePermission("flowable:task:complete"), wfTaskHandler.Return)
@@ -186,6 +189,8 @@ func main() {
 	auth.POST("/flowable/task/delegateTask", middleware.RequirePermission("flowable:task:complete"), wfTaskHandler.DelegateTask)
 	auth.POST("/flowable/task/resolveTask", middleware.RequirePermission("flowable:task:complete"), wfTaskHandler.ResolveTask)
 	auth.POST("/flowable/task/assignTask", middleware.RequirePermission("flowable:task:complete"), wfTaskHandler.TransferTask)
+	auth.POST("/flowable/task/addSign", middleware.RequirePermission("flowable:task:complete"), wfTaskHandler.AddSign)
+	auth.POST("/flowable/task/removeSign", middleware.RequirePermission("flowable:task:complete"), wfTaskHandler.RemoveSign)
 	auth.POST("/flowable/task/claim", middleware.RequirePermission("flowable:task:complete"), wfTaskHandler.Claim)
 	auth.POST("/flowable/task/unClaim", middleware.RequirePermission("flowable:task:complete"), wfTaskHandler.Unclaim)
 	auth.POST("/flowable/task/nextFlowNode", middleware.RequirePermission("flowable:task:query"), wfTaskHandler.NextFlowNode)

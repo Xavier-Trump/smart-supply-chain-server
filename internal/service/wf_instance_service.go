@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/bpmn"
@@ -24,13 +25,30 @@ var (
 // WfInstanceService 流程实例业务服务
 // 对标原项目 FlowDefinitionServiceImpl.startProcessInstanceById + FlowInstanceServiceImpl
 type WfInstanceService struct {
-	instRepo *repository.WfInstanceRepo
-	defRepo  *repository.WfDefinitionRepo
+	instRepo   *repository.WfInstanceRepo
+	defRepo    *repository.WfDefinitionRepo
+	flowEl     *FlowElBuilder
+	flowElFunc *bpmn.FlowEl
 }
 
 // NewWfInstanceService 创建流程实例服务
-func NewWfInstanceService(instRepo *repository.WfInstanceRepo, defRepo *repository.WfDefinitionRepo) *WfInstanceService {
-	return &WfInstanceService{instRepo: instRepo, defRepo: defRepo}
+// flowEl 可选（可为 nil）：自定义表达式函数工厂，用于发起流程时对审批人表达式求值
+func NewWfInstanceService(instRepo *repository.WfInstanceRepo, defRepo *repository.WfDefinitionRepo, flowEl *FlowElBuilder) *WfInstanceService {
+	s := &WfInstanceService{instRepo: instRepo, defRepo: defRepo, flowEl: flowEl}
+	if flowEl != nil {
+		s.flowElFunc = flowEl.Build()
+	}
+	return s
+}
+
+// buildExprEnv 构造表达式求值环境：流程变量 + 自定义函数对象
+// 对标原项目 Aviator 的 env 装配：变量 map 与 FlowEl 实例一起传入求值器
+func (s *WfInstanceService) buildExprEnv(variables map[string]interface{}) map[string]interface{} {
+	if s.flowElFunc != nil {
+		// FlowEl.EnvMap() 返回 {"flowEl": {...}}，直接合并进环境
+		return bpmn.BuildEnv(variables, s.flowElFunc.EnvMap())
+	}
+	return bpmn.BuildEnv(variables, nil)
 }
 
 // StartProcess 发起流程
@@ -76,7 +94,9 @@ func (s *WfInstanceService) StartProcess(c *gin.Context, procDefID string, varia
 	}
 
 	// 5. 保存流程变量 —— 注入 INITIATOR 并写入所有前端变量
-	variables[model.VarNameInitiator] = startUserID
+	// INITIATOR 存为 float64：与 GetProcessVariables 的 parseVariableValue 解析结果一致
+	// （数字变量统一解析为 float64），保证发起时求值与后续网关求值类型一致
+	variables[model.VarNameInitiator] = float64(startUserID)
 	for name, val := range variables {
 		pv := model.ProcessVariable{
 			ID:                fmt.Sprintf("var_%s_%s_%d", procInstID, name, time.Now().UnixNano()),
@@ -128,9 +148,34 @@ func (s *WfInstanceService) autoCompleteFirstTask(procDefID string, pd *model.Pr
 		return
 	}
 
-	// 如果第一个 UserTask 不是 INITIATOR 节点，不自动跳过
-	if firstTask.DataType == "fixed" && firstTask.Assignee != "" && firstTask.Assignee != model.VarInitAssign {
-		log.Printf("[INFO] 第一个节点 [%s] 是指定审批人，不跳过", firstTask.ID)
+	// 只有发起人节点才自动跳过：assignee=${INITIATOR} 或未配置任何分配的空节点
+	// 其余首节点（指定真实审批人 / 候选池 / dynamic 运行时指定）应变成真实待办任务：
+	// 指定审批人 → 直接创建待办；候选池/动态 → 通过 applyTaskAssignment 解析候选人写入候选池
+	isInitiatorNode := firstTask.Assignee == model.VarInitAssign ||
+		(firstTask.Assignee == "" && len(firstTask.CandidateUsers) == 0 && len(firstTask.CandidateGroups) == 0)
+	if !isInitiatorNode {
+		firstTaskRec := model.Task{
+			ID:                fmt.Sprintf("task_%s_%s_%d", procInstID, firstTask.ID, time.Now().UnixNano()),
+			ProcessInstanceID: procInstID,
+			TaskDefinitionKey: firstTask.ID,
+			Name:              firstTask.Name,
+			Status:            model.TaskStatusTodo,
+			CreateTime:        now,
+		}
+		// 统一解析审批人分配（三种模式 × 两种时机）
+		s.applyTaskAssignment(&firstTaskRec, firstTask, procInstID)
+		_ = s.instRepo.SaveTask(&firstTaskRec)
+		// 记录节点开始的历史
+		_ = s.instRepo.SaveHistoricActivity(&model.HistoricActivity{
+			ID:                fmt.Sprintf("act_%s_%s_%d", procInstID, firstTask.ID, now.UnixNano()),
+			ProcessInstanceID: procInstID,
+			ActivityID:        firstTask.ID,
+			ActivityName:      firstTask.Name,
+			ActivityType:      model.ActivityTypeUserTask,
+			Assignee:          firstTaskRec.Assignee,
+			StartTime:         now,
+		})
+		log.Printf("[INFO] 第一个节点 [%s] 是实际审批节点，已创建待办任务", firstTask.ID)
 		return
 	}
 
@@ -213,9 +258,8 @@ func (s *WfInstanceService) createNextNodeTasks(bpmnModel *bpmn.BPMNModel, compl
 				Status:            model.TaskStatusTodo,
 				CreateTime:        now,
 			}
-			if tgt.Assignee != "" && tgt.DataType == "fixed" {
-				task.Assignee = tgt.Assignee
-			}
+			// 统一解析审批人分配（三种模式 × 两种时机），写入 assignee 或 candidates
+			s.applyTaskAssignment(&task, tgt, procInstID)
 			_ = s.instRepo.SaveTask(&task)
 
 		case bpmn.ElementTypeExclusiveGateway:
@@ -243,14 +287,42 @@ func (s *WfInstanceService) createNextNodeTasks(bpmnModel *bpmn.BPMNModel, compl
 						Status:            model.TaskStatusTodo,
 						CreateTime:        now,
 					}
-					if gwTarget.Assignee != "" {
-						task.Assignee = gwTarget.Assignee
-					}
+					s.applyTaskAssignment(&task, gwTarget, procInstID)
 					_ = s.instRepo.SaveTask(&task)
 				}
 			}
 		}
 	}
+}
+
+// applyTaskAssignment 按节点的分配模式与时机，把审批人写入任务
+// assignee 模式 → task.Assignee；candidateUsers/candidateGroups 模式 → task.Candidates
+func (s *WfInstanceService) applyTaskAssignment(task *model.Task, target *bpmn.FlowElement, procInstID string) {
+	// 加载流程变量并构造求值环境
+	allVars, err := s.instRepo.GetProcessVariables(procInstID)
+	if err != nil {
+		log.Printf("[WARN] 查询流程变量失败: %v，节点 %s 审批人不解析", err, target.ID)
+		return
+	}
+	env := s.buildExprEnv(allVars)
+	assignee, candidates, err := bpmn.ResolveApprovers(target, env, s.groupToUsers)
+	if err != nil {
+		log.Printf("[WARN] 节点 %s 审批人解析失败: %v，任务将无人认领", target.ID, err)
+		return
+	}
+	task.Assignee = assignee
+	if len(candidates) > 0 {
+		task.Candidates = strings.Join(candidates, ",")
+	}
+}
+
+// groupToUsers 候选组角色展开，委托给 FlowElBuilder 的查库实现
+// 传入 bpmn.ResolveApprovers 作为 candidateGroups 模式的角色展开回调
+func (s *WfInstanceService) groupToUsers(group string) []string {
+	if s.flowEl == nil {
+		return nil
+	}
+	return s.flowEl.GroupToUsers(group)
 }
 
 // GetMyProcessInstances "我发起的流程"列表

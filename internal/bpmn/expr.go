@@ -2,10 +2,108 @@ package bpmn
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/expr-lang/expr"
 )
+
+// BuildEnv 构造表达式求值环境：合并流程变量与自定义函数对象
+// variables: 流程运行时变量（如 {"days": 5, "INITIATOR": 100}）
+// customFuncs: 自定义函数对象集合，key 为对象名 value 为函数表
+//
+// 对标原项目 Aviator 的自定义函数机制（BaseEl 接口 + FlowEl 实现）：
+// 原项目在流程图中写 ${flowEl.findDeptLeader(INITIATOR)}，Aviator 会把它解析成
+// 调用 flowEl 对象上的 findDeptLeader 方法
+// Go 侧采用同样的语义：把 "flowEl" 作为一个 map 注入 env，map 里放函数
+// 表达式求值时 expr 引擎会自动完成 flowEl 成员查找与函数调用
+func BuildEnv(variables, customFuncs map[string]interface{}) map[string]interface{} {
+	env := make(map[string]interface{}, len(variables)+len(customFuncs))
+	for k, v := range variables {
+		env[k] = v
+	}
+	for k, v := range customFuncs {
+		env[k] = v
+	}
+	return env
+}
+
+// EvalValue 求值 BPMN 表达式，返回任意类型结果（区别于 EvalCondition 的布尔结果）
+// expression 是 BPMN XML 中的表达式字符串（如 "${flowEl.findDeptLeader(INITIATOR)}"）
+// env 由 BuildEnv 构造，包含流程变量和自定义函数
+//
+// 用于审批人表达式的运行时求值：求值结果为部门负责人 userId
+// 对标原项目 Flowable 对 flowable:assignee 表达式的求值（AviatorEvaluator.execute）
+func EvalValue(expression string, env map[string]interface{}) (interface{}, error) {
+	exprStr := stripExpression(expression)
+	if exprStr == "" {
+		return nil, fmt.Errorf("表达式为空")
+	}
+
+	program, err := expr.Compile(exprStr, expr.Env(env))
+	if err != nil {
+		return nil, fmt.Errorf("表达式编译失败 %q: %w", exprStr, err)
+	}
+
+	output, err := expr.Run(program, env)
+	if err != nil {
+		return nil, fmt.Errorf("表达式求值失败 %q: %w", exprStr, err)
+	}
+	return output, nil
+}
+
+// IsExpression 判断字符串是否为 BPMN 表达式（以 ${ 开头以 } 结尾）
+// "${INITIATOR}" → true，"${flowEl.findDeptLeader(INITIATOR)}" → true，"admin" → false
+func IsExpression(s string) bool {
+	s = strings.TrimSpace(s)
+	return strings.HasPrefix(s, "${") && strings.HasSuffix(s, "}")
+}
+
+// ResolveAssignee 解析 UserTask 审批人表达式，返回最终 assignee 字符串
+// assignee 是 BPMN 节点的 flowable:assignee 属性值，支持三种写法：
+//
+//	1. 普通字符串（如 "admin"）→ 原样返回（固定审批人ID）
+//	2. ${INITIATOR} → 取 env 中的发起人变量值
+//	3. ${flowEl.findDeptLeader(INITIATOR)} → 自定义函数表达式求值，返回部门负责人 userId
+//
+// 求值结果为 null（找不到审批人）时返回空字符串，表达式非法时返回错误
+// 对标原项目 Flowable 运行时对 assignee 表达式求值后 setAssignee 的过程
+func ResolveAssignee(assignee string, env map[string]interface{}) (string, error) {
+	if assignee == "" {
+		return "", nil
+	}
+	if !IsExpression(assignee) {
+		return assignee, nil
+	}
+
+	v, err := EvalValue(assignee, env)
+	if err != nil {
+		return "", err
+	}
+	if v == nil {
+		// 求值结果为 null（如未找到部门负责人），assignee 置空
+		return "", nil
+	}
+	return assigneeToStr(v), nil
+}
+
+// assigneeToStr 将表达式求值结果转为 assignee 字符串
+// 兼容 expr 引擎返回的 float64（流程变量数字统一被 parseVariableValue 转成 float64）
+// 以及 findDeptLeader 返回的 int64
+func assigneeToStr(v interface{}) string {
+	switch n := v.(type) {
+	case float64:
+		return strconv.FormatInt(int64(n), 10)
+	case int64:
+		return strconv.FormatInt(n, 10)
+	case int:
+		return strconv.Itoa(n)
+	case string:
+		return n
+	default:
+		return fmt.Sprintf("%v", v)
+	}
+}
 
 // EvalCondition 计算 BPMN 条件表达式，返回布尔结果
 // expression 是 BPMN XML 中的条件字符串（如 "${days <= 3}"）

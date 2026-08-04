@@ -120,7 +120,7 @@ func (r *WfInstanceRepo) GetActiveTaskByInstanceID(procInstID string) (*model.Ta
 // CompleteTask 完成任务（设置状态为已办 + 结束时间）
 func (r *WfInstanceRepo) CompleteTask(taskID string) error {
 	return r.db.Model(&model.Task{}).Where("id = ?", taskID).Updates(map[string]interface{}{
-		"status":  model.TaskStatusDone,
+		"status":   model.TaskStatusDone,
 		"end_time": gorm.Expr("NOW()"),
 	}).Error
 }
@@ -180,6 +180,19 @@ func (r *WfInstanceRepo) EndProcessInstanceComplete(procInstID string) error {
 func (r *WfInstanceRepo) GetHistoricActivitiesByInstance(procInstID string) ([]model.HistoricActivity, error) {
 	var list []model.HistoricActivity
 	err := r.db.Where("proc_inst_id = ?", procInstID).Order("start_time ASC").Find(&list).Error
+	if err != nil {
+		return nil, err
+	}
+	return list, nil
+}
+
+// ListHistoricActivitiesByInstance 按流程实例查询历史活动记录，按开始时间降序（最新在前）
+// 对标原项目 historyService.createHistoricActivityInstanceQuery().processInstanceId(procInstId)
+// .orderByHistoricActivityInstanceStartTime().desc()
+// 供流程流转记录（flowRecord）使用，与升序的 GetHistoricActivitiesByInstance（驳回定位目标节点用）语义不同
+func (r *WfInstanceRepo) ListHistoricActivitiesByInstance(procInstID string) ([]model.HistoricActivity, error) {
+	var list []model.HistoricActivity
+	err := r.db.Where("proc_inst_id = ?", procInstID).Order("start_time DESC").Find(&list).Error
 	if err != nil {
 		return nil, err
 	}
