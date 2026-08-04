@@ -182,6 +182,62 @@ func (m *BPMNModel) findParentUserTasksDFS(currentID string, visited map[string]
 	}
 }
 
+// FindChildUserTasks 从指定节点沿出口连线向下 DFS，收集指定 key 集合中的 UserTask 节点
+// 对标原项目 FlowableUtils.iteratorFindChildUserTasks()
+//
+// 用途：驳回/退回时计算"需要被撤回的当前活跃节点集合 currentIds"——
+// 从某个父级节点（或目标节点）的出口出发，沿连线向下遍历，
+// 只收集 key 在 runTaskKeyList（当前运行中任务节点 key）中的 UserTask，
+// 从而圈定从该节点到当前活动节点之间的所有需要撤回的任务
+//
+// 与 FindParentUserTasks 的方向相反：
+//
+//	FindParentUserTasks — 沿入口连线向上（找驳回目标）
+//	FindChildUserTasks  — 沿出口连线向下（找撤回目标）
+//
+// 递归规则（对标原项目）：
+//  1. UserTask 且 key 在 runTaskKeyList 中 → 收集，不再向下深入
+//  2. 其它节点（网关/事件）→ 沿出口连线继续穿透递归
+//  3. visited 按连线 ID 去重，防止 BPMN 循环连线导致死循环
+//
+// 简化说明：原项目支持 SubProcess 子流程，我们的模型只有六种顶层元素，故不处理子流程
+func (m *BPMNModel) FindChildUserTasks(sourceID string, runTaskKeyList []string) []*FlowElement {
+	runKeySet := make(map[string]bool, len(runTaskKeyList))
+	for _, key := range runTaskKeyList {
+		runKeySet[key] = true
+	}
+	visited := make(map[string]bool)
+	var result []*FlowElement
+	m.findChildUserTasksDFS(sourceID, runKeySet, visited, &result)
+	return result
+}
+
+// findChildUserTasksDFS 向下 DFS 收集子级 UserTask 的递归实现
+// 沿每条出口连线的 TargetRef 向下递归，遇到运行中的 UserTask 则收集并停止该分支
+func (m *BPMNModel) findChildUserTasksDFS(currentID string, runKeySet map[string]bool, visited map[string]bool, result *[]*FlowElement) {
+	outFlows := m.GetOutgoingSequenceFlows(currentID)
+	for _, sf := range outFlows {
+		// 连线已访问过 → 说明形成循环，跳过
+		if visited[sf.ID] {
+			continue
+		}
+		visited[sf.ID] = true
+
+		target := m.FlowElements[sf.TargetRef]
+		if target == nil {
+			continue
+		}
+
+		// 目标为 UserTask 且正在运行中 → 收集，该分支不再向下
+		if target.Type == ElementTypeUserTask && runKeySet[target.ID] {
+			*result = append(*result, target)
+			continue
+		}
+		// 其它节点（网关/事件）→ 穿透继续向下找
+		m.findChildUserTasksDFS(target.ID, runKeySet, visited, result)
+	}
+}
+
 // FindReturnableUserTasks 查找可退回的 UserTask 节点（所有路径的交集）
 // 对标原项目 FlowableUtils.findRoad() + List.retainAll()
 //
@@ -243,10 +299,17 @@ func (m *BPMNModel) findRoad(currentID string, passRoads []*FlowElement, visited
 	}
 
 	for _, sf := range inFlows {
-		if visited[sf.ID] {
+		// 每条分支复制 visited，避免分支间共享导致并行场景路径断裂
+		// 若共享：第一条分支走完后标记了汇合后的连线，第二条分支到汇合点全 visited → 路径断裂
+		// 对标原项目 FlowableUtils.iteratorFindRoad 的 new ArrayList<>(visitedFlows) 分支隔离
+		branchVisited := make(map[string]bool, len(visited)+1)
+		for id := range visited {
+			branchVisited[id] = true
+		}
+		if branchVisited[sf.ID] {
 			continue
 		}
-		visited[sf.ID] = true
+		branchVisited[sf.ID] = true
 
 		source := m.FlowElements[sf.SourceRef]
 		if source == nil {
@@ -261,7 +324,7 @@ func (m *BPMNModel) findRoad(currentID string, passRoads []*FlowElement, visited
 			newPassRoads = append(newPassRoads, source)
 		}
 
-		roads = m.findRoad(source.ID, newPassRoads, visited, roads)
+		roads = m.findRoad(source.ID, newPassRoads, branchVisited, roads)
 	}
 	return roads
 }

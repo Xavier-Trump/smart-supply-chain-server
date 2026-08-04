@@ -24,6 +24,16 @@ func NewWfDefinitionHandler(svc *service.WfDefinitionService) *WfDefinitionHandl
 // ImportFile 导入 BPMN 流程定义文件
 // POST /flowable/definition/import
 // 对标原项目 FlowDefinitionController.importFile()
+// @Summary 导入 BPMN 流程定义文件
+// @Description 上传 .bpmn 文件部署流程定义，文件名去除 .bpmn 后缀作为部署名称
+// @Tags 流程定义
+// @Accept multipart/form-data
+// @Produce json
+// @Param file formData file true "BPMN 流程定义文件（.bpmn）"
+// @Success 200 {object} response.Response "导入成功，data 为流程定义详情"
+// @Failure 400 {object} response.Response "请求参数错误"
+// @Router /flowable/definition/import [post]
+// @Security BearerAuth
 func (h *WfDefinitionHandler) ImportFile(c *gin.Context) {
 	// 接收 multipart/form-data 文件上传
 	file, err := c.FormFile("file")
@@ -70,6 +80,15 @@ func (h *WfDefinitionHandler) ImportFile(c *gin.Context) {
 // ImportJSON 通过 JSON 导入 BPMN 流程定义（前端设计器直接提交 XML 字符串）
 // POST /flowable/definition/import/json
 // 对标原项目 FlowDefinitionController.save()（前端设计器保存 XML）
+// @Summary 通过 JSON 导入流程定义
+// @Description 前端流程设计器保存，提交流程名称与 BPMN XML 字符串
+// @Tags 流程定义
+// @Accept json
+// @Produce json
+// @Param body body object true "流程定义保存请求体" SchemaExample({"name":"请假流程","xml":"<definitions>...</definitions>"})
+// @Success 200 {object} response.Response "保存成功，data 为流程定义详情"
+// @Router /flowable/definition/import/json [post]
+// @Security BearerAuth
 func (h *WfDefinitionHandler) ImportJSON(c *gin.Context) {
 	var body struct {
 		Name string `json:"name"` // 流程名称
@@ -100,6 +119,14 @@ func (h *WfDefinitionHandler) ImportJSON(c *gin.Context) {
 // ReadXML 读取流程定义的 BPMN XML 内容
 // GET /flowable/definition/read/xml/:id
 // 对标原项目 FlowDefinitionController.readXml()
+// @Summary 读取流程定义 BPMN XML
+// @Description 按流程定义ID返回 BPMN XML 内容（data 为字符串）
+// @Tags 流程定义
+// @Produce json
+// @Param id path string true "流程定义ID"
+// @Success 200 {object} response.Response "查询成功，data 为 BPMN XML 字符串"
+// @Router /flowable/definition/read/xml/{id} [get]
+// @Security BearerAuth
 func (h *WfDefinitionHandler) ReadXML(c *gin.Context) {
 	id := c.Param("id")
 	pd, err := h.svc.ReadXML(id)
@@ -113,6 +140,16 @@ func (h *WfDefinitionHandler) ReadXML(c *gin.Context) {
 // List 分页查询流程定义列表
 // GET /flowable/definition/list
 // 对标原项目 FlowDefinitionController.list()
+// @Summary 分页查询流程定义列表
+// @Description 支持关键字模糊搜索，返回分页数据（rows 为流程定义数组）
+// @Tags 流程定义
+// @Produce json
+// @Param keyword query string false "关键字（流程名称或标识）"
+// @Param pageNum query int false "页码，默认 1" default(1)
+// @Param pageSize query int false "每页条数，默认 10" default(10)
+// @Success 200 {object} response.PageResult "查询成功"
+// @Router /flowable/definition/list [get]
+// @Security BearerAuth
 func (h *WfDefinitionHandler) List(c *gin.Context) {
 	keyword := c.Query("keyword")
 	page := parseIntParam(c, "pageNum", 1)
@@ -129,6 +166,14 @@ func (h *WfDefinitionHandler) List(c *gin.Context) {
 
 // GetInfo 查询流程定义详情
 // GET /flowable/definition/:id
+// @Summary 查询流程定义详情
+// @Description 按流程定义ID查询详情
+// @Tags 流程定义
+// @Produce json
+// @Param id path string true "流程定义ID"
+// @Success 200 {object} response.Response "查询成功"
+// @Router /flowable/definition/{id} [get]
+// @Security BearerAuth
 func (h *WfDefinitionHandler) GetInfo(c *gin.Context) {
 	id := c.Param("id")
 	pd, err := h.svc.GetByID(id)
@@ -142,6 +187,14 @@ func (h *WfDefinitionHandler) GetInfo(c *gin.Context) {
 // Remove 删除流程定义（按部署ID级联删除）
 // DELETE /flowable/definition/:deploymentIDs
 // 对标原项目 FlowDefinitionController.delete()
+// @Summary 删除流程定义
+// @Description 按部署ID删除流程定义，支持逗号分隔批量删除（级联删除部署与实例）
+// @Tags 流程定义
+// @Produce json
+// @Param deploymentIDs path string true "部署ID（多个用逗号分隔）"
+// @Success 200 {object} response.Response "删除成功"
+// @Router /flowable/definition/{deploymentIDs} [delete]
+// @Security BearerAuth
 func (h *WfDefinitionHandler) Remove(c *gin.Context) {
 	deployIDs := c.Param("deploymentIDs")
 	if deployIDs == "" {
@@ -163,6 +216,15 @@ func (h *WfDefinitionHandler) Remove(c *gin.Context) {
 // UpdateState 设置流程定义状态（激活/挂起）
 // PUT /flowable/definition/updateState
 // 对标原项目 FlowDefinitionController.updateState()
+// @Summary 设置流程定义状态
+// @Description 激活（1）或挂起（2）流程定义，挂起后不可发起新流程
+// @Tags 流程定义
+// @Accept json
+// @Produce json
+// @Param body body object true "状态更新请求体" SchemaExample({"id":"procdef_xxx","suspensionState":2})
+// @Success 200 {object} response.Response "操作成功"
+// @Router /flowable/definition/updateState [put]
+// @Security BearerAuth
 func (h *WfDefinitionHandler) UpdateState(c *gin.Context) {
 	var body struct {
 		ID              string `json:"id" binding:"required"`              // 流程定义ID
@@ -188,6 +250,14 @@ func (h *WfDefinitionHandler) UpdateState(c *gin.Context) {
 
 // VersionHistory 查询流程定义的所有历史版本
 // GET /flowable/definition/versions/:key
+// @Summary 查询流程定义版本历史
+// @Description 按流程标识Key查询所有历史版本（含最新版，按版本号倒序）
+// @Tags 流程定义
+// @Produce json
+// @Param key path string true "流程标识Key"
+// @Success 200 {object} response.Response "查询成功"
+// @Router /flowable/definition/versions/{key} [get]
+// @Security BearerAuth
 func (h *WfDefinitionHandler) VersionHistory(c *gin.Context) {
 	key := c.Param("key")
 	if key == "" {
@@ -206,6 +276,13 @@ func (h *WfDefinitionHandler) VersionHistory(c *gin.Context) {
 
 // ActiveList 获取所有激活状态流程定义（发起流程时的下拉选项）
 // GET /flowable/definition/activeList
+// @Summary 获取激活状态的流程定义列表
+// @Description 发起流程时的下拉选项，仅返回状态为激活且版本最新的流程定义
+// @Tags 流程定义
+// @Produce json
+// @Success 200 {object} response.Response "查询成功"
+// @Router /flowable/definition/activeList [get]
+// @Security BearerAuth
 func (h *WfDefinitionHandler) ActiveList(c *gin.Context) {
 	list, err := h.svc.GetActiveList()
 	if err != nil {
@@ -219,6 +296,14 @@ func (h *WfDefinitionHandler) ActiveList(c *gin.Context) {
 // GET /flowable/definition/readImage/:id
 // 对标原项目 FlowDefinitionController.readImage()
 // 当前返回空图占位，后续 Day 17 由前端 Vue Flow 渲染高亮
+// @Summary 读取流程图
+// @Description 当前返回空图占位，后续由前端 Vue Flow 渲染高亮流程图
+// @Tags 流程定义
+// @Produce json
+// @Param id path string true "流程定义ID"
+// @Success 200 {object} response.Response "查询成功"
+// @Router /flowable/definition/readImage/{id} [get]
+// @Security BearerAuth
 func (h *WfDefinitionHandler) ReadImage(c *gin.Context) {
 	// 确认流程定义存在
 	id := c.Param("id")

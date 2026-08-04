@@ -21,6 +21,9 @@ var (
 	ErrSignUserNotFound    = errors.New("加签用户不存在")
 	ErrRemoveUserNotIn     = errors.New("被减签用户不是当前会签成员")
 	ErrFlowRecordInstEmpty = errors.New("流程实例ID不能为空")
+	// ErrRejectManyToMany 并行网关场景下的多对多边界校验，对标原项目 taskReject()
+	// 当要跳转的目标节点(targetIds)和需要撤回的当前节点(currentIds)都多于 1 个时拒绝驳回
+	ErrRejectManyToMany = errors.New("任务出现多对多情况，无法撤回")
 )
 
 // flowActivityTypeNameMap 历史活动类型到中文名的映射，供流程流转记录展示用
@@ -31,6 +34,12 @@ var flowActivityTypeNameMap = map[string]string{
 	model.ActivityTypeUserTask:         "审批",
 	model.ActivityTypeExclusiveGateway: "排他网关",
 	model.ActivityTypeParallelGateway:  "并行网关",
+}
+
+// FlowActivityTypeName 将历史活动类型转为中文名，未知类型原样返回
+// 导出包装：供 service_test 包单测使用，逻辑同 flowActivityTypeName
+func FlowActivityTypeName(t string) string {
+	return flowActivityTypeName(t)
 }
 
 // flowActivityTypeName 将历史活动类型转为中文名，未知类型原样返回
@@ -345,6 +354,12 @@ func (s *WfTaskService) buildFlowRecordDTO(ha *model.HistoricActivity) FlowRecor
 	return dto
 }
 
+// FlowCommentTypeOf 根据审批意见文本推断意见类别
+// 导出包装：供 service_test 包单测使用，逻辑同 flowCommentTypeOf
+func FlowCommentTypeOf(comment string) string {
+	return flowCommentTypeOf(comment)
+}
+
 // flowCommentTypeOf 根据审批意见文本推断意见类别，对标原项目 FlowComment 枚举
 // 我们的 wf_historic_activity 没有独立的意见类型列，只能从 Comment 文本推断
 // 引擎写入的 Comment 格式：
@@ -374,10 +389,11 @@ func flowCommentTypeOf(comment string) string {
 //  2. 校验当前用户是办理人
 //  3. 解析 BPMN 模型
 //  4. 从当前节点向上找所有父级 UserTask
-//  5. 从历史记录中确定最后一次经过的父节点作为驳回目标
-//  6. 完成当前任务 → 记录驳回历史
-//  7. 在目标节点创建新的待办任务
-//  8. 如果并行场景存在多个活跃任务，全部撤回
+//  5. 从历史记录中确定最后一次经过的父节点作为驳回目标集合 targetIds
+//  6. 取一个父级节点向下遍历，与运行中任务比对，算出需撤回的 currentIds
+//  7. 多对多边界校验：targetIds>1 且 currentIds>1 → 报错"任务出现多对多情况，无法撤回"
+//  8. 完成当前任务 → 记录驳回历史 → 撤回 currentIds 命中的并行任务
+//  9. 在目标节点创建新的待办任务
 func (s *WfTaskService) RejectTask(c *gin.Context, taskID string, comment string) error {
 	// 1. 校验任务
 	task, err := s.taskRepo.GetTaskByID(taskID)
@@ -426,39 +442,80 @@ func (s *WfTaskService) RejectTask(c *gin.Context, taskID string, comment string
 		parentIDSet[pt.ID] = true
 	}
 
-	// 5. 从历史活动记录中确定驳回目标节点
-	// 按开始时间升序查历史记录，找到最后一次经过的父级节点
-	// TODO: 需要在 WfInstanceRepo 中添加 GetHistoricActivitiesByInstance 方法
+	// 5. 从历史活动记录中确定驳回目标节点集合 targetIds
+	// 对标原项目 taskReject()：向上找父级 + 历史清洗 + 最后一次经过判断
+	// 历史记录按开始时间升序，从末尾向前扫，最后一次经过的父级节点即为驳回目标
 	histActivities, err := s.instRepo.GetHistoricActivitiesByInstance(task.ProcessInstanceID)
 	if err != nil {
 		return fmt.Errorf("查询历史活动记录失败: %w", err)
 	}
 
-	// 从历史记录末尾向前找，确定驳回目标
-	var targetNodeID string
+	// 目标节点集合：串行场景命中 1 个，并行分支场景可能命中多个（所有分支最后一次都经过的父级）
+	var targetIds []string
+	// 已遇到的当前节点次数：0=未遇到 1=当前节点自己(末尾) 2=上次经过当前节点(循环边界)
+	currentNodeCount := 0
 	for i := len(histActivities) - 1; i >= 0; i-- {
 		ha := histActivities[i]
-		// 遇到当前节点第二次出现时停止（第一次是当前自己在末尾）
-		if ha.ActivityID == task.TaskDefinitionKey && targetNodeID == "" {
+		if ha.ActivityID == task.TaskDefinitionKey {
+			currentNodeCount++
+			if currentNodeCount == 2 {
+				// 第二次遇到当前节点 → 说明已越过最后一次循环范围，停止
+				break
+			}
 			continue
 		}
-		if ha.ActivityID == task.TaskDefinitionKey {
-			break
-		}
-		// 如果这个历史节点是父级节点，选为驳回目标
+		// 非当前节点：若是父级节点，说明最后一次经过了这个点，需要退回这个点
 		if parentIDSet[ha.ActivityID] && ha.ActivityType == model.ActivityTypeUserTask {
-			targetNodeID = ha.ActivityID
+			targetIds = append(targetIds, ha.ActivityID)
 		}
 	}
 
-	if targetNodeID == "" {
-		// 如果历史记录中没有明确目标，取第一个父级节点（最早经过的）
-		targetNodeID = parentTasks[0].ID
+	// 历史记录中没有明确目标 → 兜底取所有父级节点（并行分支全退回）
+	if len(targetIds) == 0 {
+		for _, pt := range parentTasks {
+			targetIds = append(targetIds, pt.ID)
+		}
 	}
 
-	log.Printf("[INFO] 驳回: task=%s → target=%s", task.TaskDefinitionKey, targetNodeID)
+	// 去重：与原项目 act_hi_taskinst 一行记录一个任务执行不同，
+	// 我们的模型每个任务执行会产生 start+complete 两条历史记录，节点 key 会重复出现
+	targetIds = dedupeStrings(targetIds)
 
-	// 6. 完成当前任务 + 记录驳回历史
+	// 6. 计算需要被撤回的当前活跃节点集合 currentIds，并做多对多边界校验
+	// 对标原项目 taskReject()：取一个父级任务，沿出口连线向下 DFS，
+	// 与运行中任务节点 key 比对，找出所有需要撤回的子任务
+	// 查询流程实例下所有待办任务（运行中的任务）
+	activeTasks, err := s.instRepo.ListActiveTasksByInstance(task.ProcessInstanceID)
+	if err != nil {
+		return fmt.Errorf("查询运行中任务失败: %w", err)
+	}
+	// 运行中任务节点 key 集合，供向下遍历比对用
+	runTaskKeyList := make([]string, 0, len(activeTasks))
+	for _, at := range activeTasks {
+		runTaskKeyList = append(runTaskKeyList, at.TaskDefinitionKey)
+	}
+
+	// 取其中一个父级任务作为向下遍历起点（原项目注释：后续要么存在公共网关，要么就是串行公共线路）
+	var currentIds []string
+	if len(parentTasks) > 0 {
+		childTasks := bpmnModel.FindChildUserTasks(parentTasks[0].ID, runTaskKeyList)
+		for _, ct := range childTasks {
+			currentIds = append(currentIds, ct.ID)
+		}
+	}
+	// 去重：同一节点可能被多条汇合连线指向，避免计数虚高影响多对多判定
+	currentIds = dedupeStrings(currentIds)
+
+	// 多对多校验：并行网关之前必须存在唯一用户任务节点
+	// 当目标节点与撤回节点都多于 1 个时，跳转关系无法确定，拒绝驳回
+	// 对标原项目：if (targetIds.size() > 1 && currentIds.size() > 1) throw new CustomException("任务出现多对多情况，无法撤回")
+	if len(targetIds) > 1 && len(currentIds) > 1 {
+		return ErrRejectManyToMany
+	}
+
+	log.Printf("[INFO] 驳回: task=%s → target=%v, currentIds=%v", task.TaskDefinitionKey, targetIds, currentIds)
+
+	// 7. 完成当前任务 + 记录驳回历史
 	now := time.Now()
 	_ = s.instRepo.CompleteTask(taskID)
 	_ = s.instRepo.SaveHistoricActivity(&model.HistoricActivity{
@@ -473,50 +530,102 @@ func (s *WfTaskService) RejectTask(c *gin.Context, taskID string, comment string
 		Comment:           "驳回: " + comment,
 	})
 
-	// 7. 撤回并行场景下的其它活跃任务
-	// TODO: 需要在 WfInstanceRepo 中添加 ListActiveTasksByInstance 方法
-	activeTasks, _ := s.instRepo.ListActiveTasksByInstance(task.ProcessInstanceID)
+	// 8. 撤回需撤回的活跃任务（currentIds 命中的待办任务 + 当前任务本身已完成）
+	// 仅撤回 currentIds 圈定的并行分支任务；串行场景 currentIds 只有当前任务自己，不额外撤回
 	for _, at := range activeTasks {
-		if at.ID != taskID {
+		if at.ID == taskID {
+			continue
+		}
+		if containsString(currentIds, at.TaskDefinitionKey) {
 			_ = s.instRepo.CompleteTask(at.ID)
 			log.Printf("[INFO] 驳回时撤回并行任务: %s (%s)", at.ID, at.Name)
 		}
 	}
 
-	// 8. 在驳回目标节点创建新的待办任务
-	targetEl := bpmnModel.FlowElements[targetNodeID]
-	targetName := targetNodeID
-	if targetEl != nil {
-		targetName = targetEl.Name
+	// 9. 在驳回目标节点创建新的待办任务
+	// 只重建"最内层"的目标节点，对标原项目 moveSingleActivityIdToActivityIds 的多目标重建语义：
+	//   - 1对多（并行块）：task_a/task_b 互为兄弟无祖先关系 → 所有分支都重建，重新进入并行块
+	//   - 串行多级驳回：task_apply→task_manager 是祖先关系 → 只重建最近的 task_manager，
+	//     避免串行流程同时出现两个活跃任务导致后续重复创建
+	//   - 1对1 / 多对1：目标只有 1 个，正常重建
+	recreateTargets := filterInnermostTargets(bpmnModel, targetIds)
+	if len(recreateTargets) == 0 {
+		// 兜底：过滤异常时至少重建一个目标，保证流程可继续
+		recreateTargets = []string{targetIds[0]}
 	}
-	newTask := model.Task{
-		ID:                fmt.Sprintf("task_%s_%s_%s", task.ProcessInstanceID, targetNodeID, uuid.New().String()[:8]),
-		ProcessInstanceID: task.ProcessInstanceID,
-		TaskDefinitionKey: targetNodeID,
-		Name:              targetName,
-		Status:            model.TaskStatusTodo,
-		CreateTime:        &now,
-	}
-	// 保持原来的审批人分配方式（统一按分配模式/时机解析，覆盖候选模式）
-	if targetEl != nil {
-		allVars, _ := s.instRepo.GetProcessVariables(task.ProcessInstanceID)
-		s.applyTaskAssignment(&newTask, targetEl, allVars)
-	}
-	_ = s.instRepo.SaveTask(&newTask)
+	recreateTime := time.Now()
 
-	// 记录新节点开始的历史
-	_ = s.instRepo.SaveHistoricActivity(&model.HistoricActivity{
-		ID:                fmt.Sprintf("act_%s_%s_%d", task.ProcessInstanceID, targetNodeID, now.UnixNano()),
-		ProcessInstanceID: task.ProcessInstanceID,
-		ActivityID:        targetNodeID,
-		ActivityName:      targetName,
-		ActivityType:      model.ActivityTypeUserTask,
-		Assignee:          newTask.Assignee,
-		StartTime:         &now,
-	})
+	for _, targetNodeID := range recreateTargets {
+		targetEl := bpmnModel.FlowElements[targetNodeID]
+		targetName := targetNodeID
+		if targetEl != nil {
+			targetName = targetEl.Name
+		}
+		newTask := model.Task{
+			ID:                fmt.Sprintf("task_%s_%s_%s", task.ProcessInstanceID, targetNodeID, uuid.New().String()[:8]),
+			ProcessInstanceID: task.ProcessInstanceID,
+			TaskDefinitionKey: targetNodeID,
+			Name:              targetName,
+			Status:            model.TaskStatusTodo,
+			CreateTime:        &recreateTime,
+		}
+		// 保持原来的审批人分配方式（统一按分配模式/时机解析，覆盖候选模式）
+		if targetEl != nil {
+			allVars, _ := s.instRepo.GetProcessVariables(task.ProcessInstanceID)
+			s.applyTaskAssignment(&newTask, targetEl, allVars)
+		}
+		_ = s.instRepo.SaveTask(&newTask)
 
-	log.Printf("[INFO] 驳回成功: 任务 %s 驳回到 %s（%s）", taskID, targetNodeID, targetName)
+		// 记录新节点开始的历史
+		_ = s.instRepo.SaveHistoricActivity(&model.HistoricActivity{
+			ID:                fmt.Sprintf("act_%s_%s_%d", task.ProcessInstanceID, targetNodeID, recreateTime.UnixNano()),
+			ProcessInstanceID: task.ProcessInstanceID,
+			ActivityID:        targetNodeID,
+			ActivityName:      targetName,
+			ActivityType:      model.ActivityTypeUserTask,
+			Assignee:          newTask.Assignee,
+			StartTime:         &recreateTime,
+		})
+		log.Printf("[INFO] 驳回重建目标任务: %s（%s）", targetNodeID, targetName)
+	}
+
+	log.Printf("[INFO] 驳回成功: 任务 %s 驳回到 %v", taskID, recreateTargets)
 	return nil
+}
+
+// FilterInnermostTargets 从驳回目标集合中筛出"最内层"节点（不是其它目标的祖先）
+// 导出包装：供 service_test 包单测使用，逻辑同 filterInnermostTargets
+func FilterInnermostTargets(bpmnModel *bpmn.BPMNModel, targetIds []string) []string {
+	return filterInnermostTargets(bpmnModel, targetIds)
+}
+
+// filterInnermostTargets 从驳回目标集合中筛出"最内层"节点（不是其它目标的祖先）
+// 对标原项目 taskReject() 的多目标重建语义，同时避免串行多级目标同时重建
+// 祖先关系判定：复用 bpmn 包的 FindParentUserTasks（沿入口连线向上 DFS）
+func filterInnermostTargets(bpmnModel *bpmn.BPMNModel, targetIds []string) []string {
+	var result []string
+	for _, tid := range targetIds {
+		// 判断 tid 是否为其它目标节点的祖先
+		isAncestorOfAnother := false
+		for _, other := range targetIds {
+			if other == tid {
+				continue
+			}
+			for _, p := range bpmnModel.FindParentUserTasks(other) {
+				if p.ID == tid {
+					isAncestorOfAnother = true
+					break
+				}
+			}
+			if isAncestorOfAnother {
+				break
+			}
+		}
+		if !isAncestorOfAnother {
+			result = append(result, tid)
+		}
+	}
+	return result
 }
 
 // FindReturnableTasks 获取可退回的节点列表，对标原项目 FlowTaskServiceImpl.findReturnTaskList()
@@ -1377,6 +1486,12 @@ func (s *WfTaskService) forwardWalk(bpmnModel *bpmn.BPMNModel, currentID string,
 	return hasAnyNext
 }
 
+// ContainsAssignee 检查 assignee 字符串中是否包含指定用户ID（逗号分隔场景）
+// 导出包装：供 service_test 包单测使用，逻辑同 containsAssignee
+func ContainsAssignee(assignee, userID string) bool {
+	return containsAssignee(assignee, userID)
+}
+
 // containsAssignee 检查 assignee 字符串中是否包含指定用户ID（逗号分隔场景）
 func containsAssignee(assignee, userID string) bool {
 	// assignee 可能是 "101,103,105" 格式
@@ -1386,6 +1501,37 @@ func containsAssignee(assignee, userID string) bool {
 		}
 	}
 	return false
+}
+
+// containsString 判断字符串切片中是否包含指定值
+// 供驳回/退回时判断任务节点 key 是否在 currentIds 集合中
+func containsString(list []string, target string) bool {
+	for _, item := range list {
+		if item == target {
+			return true
+		}
+	}
+	return false
+}
+
+// dedupeStrings 字符串切片去重，保持首次出现顺序
+// 供驳回目标节点集合 targetIds 去重用（历史记录中同一节点 key 可能出现多次）
+func dedupeStrings(list []string) []string {
+	seen := make(map[string]bool, len(list))
+	result := make([]string, 0, len(list))
+	for _, item := range list {
+		if !seen[item] {
+			seen[item] = true
+			result = append(result, item)
+		}
+	}
+	return result
+}
+
+// SplitByComma 按逗号拆分字符串并去空白
+// 导出包装：供 service_test 包单测使用，逻辑同 splitByComma
+func SplitByComma(s string) []string {
+	return splitByComma(s)
 }
 
 // splitByComma 按逗号拆分字符串并去空白
@@ -1590,6 +1736,12 @@ func (s *WfTaskService) findFirstTaskDFS(bpmnModel *bpmn.BPMNModel, currentID st
 		}
 	}
 	return nil
+}
+
+// GetDate 将毫秒时长格式化为可读字符串
+// 导出包装：供 service_test 包单测使用，逻辑同 getDate
+func GetDate(ms int64) string {
+	return getDate(ms)
 }
 
 // getDate 将毫秒时长格式化为可读字符串，对标原项目 FlowTaskServiceImpl.getDate()

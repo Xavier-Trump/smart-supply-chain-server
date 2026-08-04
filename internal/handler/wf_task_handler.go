@@ -25,6 +25,16 @@ func NewWfTaskHandler(svc *service.WfTaskService) *WfTaskHandler {
 // TodoList 待办列表查询
 // GET /flowable/task/todoList
 // 对标原项目 FlowTaskController.todoList()
+// @Summary 查询待办任务列表
+// @Description 分页查询当前登录用户的待办任务
+// @Tags 流程任务
+// @Produce json
+// @Param keyword query string false "关键字"
+// @Param pageNum query int false "页码，默认 1" default(1)
+// @Param pageSize query int false "每页条数，默认 10" default(10)
+// @Success 200 {object} response.PageResult "查询成功"
+// @Router /flowable/task/todoList [get]
+// @Security BearerAuth
 func (h *WfTaskHandler) TodoList(c *gin.Context) {
 	keyword := c.Query("keyword")
 	page := parseIntParam(c, "pageNum", 1)
@@ -41,6 +51,16 @@ func (h *WfTaskHandler) TodoList(c *gin.Context) {
 // FinishedList 已办列表查询
 // GET /flowable/task/finishedList
 // 对标原项目 FlowTaskController.finishedList()
+// @Summary 查询已办任务列表
+// @Description 分页查询当前登录用户已办理的任务
+// @Tags 流程任务
+// @Produce json
+// @Param keyword query string false "关键字"
+// @Param pageNum query int false "页码，默认 1" default(1)
+// @Param pageSize query int false "每页条数，默认 10" default(10)
+// @Success 200 {object} response.PageResult "查询成功"
+// @Router /flowable/task/finishedList [get]
+// @Security BearerAuth
 func (h *WfTaskHandler) FinishedList(c *gin.Context) {
 	keyword := c.Query("keyword")
 	page := parseIntParam(c, "pageNum", 1)
@@ -60,6 +80,14 @@ func (h *WfTaskHandler) FinishedList(c *gin.Context) {
 //
 // 入参（query 参数）：procInsId 流程实例ID
 // 返回结构：data.flowList 为流转记录数组，按时间倒序（最新在前）
+// @Summary 查询流程流转记录
+// @Description 按流程实例ID查询流转历史，data.flowList 为流转记录数组，按时间倒序
+// @Tags 流程任务
+// @Produce json
+// @Param procInsId query string true "流程实例ID"
+// @Success 200 {object} response.Response "查询成功"
+// @Router /flowable/task/flowRecord [get]
+// @Security BearerAuth
 func (h *WfTaskHandler) FlowRecord(c *gin.Context) {
 	procInsID := c.Query("procInsId")
 	if strings.TrimSpace(procInsID) == "" {
@@ -86,6 +114,14 @@ func (h *WfTaskHandler) FlowRecord(c *gin.Context) {
 
 // GetTaskByID 查询单个任务详情（为后续审批做准备）
 // GET /flowable/task/:taskId
+// @Summary 查询任务详情
+// @Description 按任务ID查询单个任务的详情信息
+// @Tags 流程任务
+// @Produce json
+// @Param taskId path string true "任务ID"
+// @Success 200 {object} response.Response "查询成功"
+// @Router /flowable/task/{taskId} [get]
+// @Security BearerAuth
 func (h *WfTaskHandler) GetTaskByID(c *gin.Context) {
 	taskID := c.Param("taskId")
 	task, err := h.svc.GetTaskInfo(taskID)
@@ -101,6 +137,15 @@ func (h *WfTaskHandler) GetTaskByID(c *gin.Context) {
 // 对标原项目 FlowTaskController.complete()
 //
 // 请求体：{"taskId": "task_xxx", "comment": "同意", "variables": {"approval": "李四"}}
+// @Summary 审批通过
+// @Description 办理当前任务并使流程流转到下一节点，variables 可指定下一节点审批人
+// @Tags 流程任务
+// @Accept json
+// @Produce json
+// @Param body body object true "审批通过请求体" SchemaExample({"taskId":"task_xxx","comment":"同意","variables":{"approval":"李四"}})
+// @Success 200 {object} response.Response "审批通过"
+// @Router /flowable/task/complete [post]
+// @Security BearerAuth
 func (h *WfTaskHandler) Complete(c *gin.Context) {
 	var body struct {
 		TaskID    string                 `json:"taskId" binding:"required"` // 任务ID
@@ -127,6 +172,15 @@ func (h *WfTaskHandler) Complete(c *gin.Context) {
 // NextFlowNode 审批时获取下一节点预览
 // POST /flowable/task/nextFlowNode
 // 对标原项目 FlowTaskController.getNextFlowNode()
+// @Summary 获取审批时的下一节点预览
+// @Description 根据当前任务计算流程流转到下一节点的候选列表（含网关条件判断）
+// @Tags 流程任务
+// @Accept json
+// @Produce json
+// @Param body body object true "下一节点预览请求体" SchemaExample({"taskId":"task_xxx"})
+// @Success 200 {object} response.Response "查询成功，流程已完结时 data 为 null"
+// @Router /flowable/task/nextFlowNode [post]
+// @Security BearerAuth
 func (h *WfTaskHandler) NextFlowNode(c *gin.Context) {
 	var body struct {
 		TaskID string `json:"taskId" binding:"required"` // 当前任务ID
@@ -156,6 +210,15 @@ func (h *WfTaskHandler) NextFlowNode(c *gin.Context) {
 // NextFlowNodeByStart 流程发起时获取下一节点预览
 // POST /flowable/task/nextFlowNodeByStart
 // 对标原项目 FlowTaskController.getNextFlowNodeByStart()
+// @Summary 获取发起流程时的下一节点预览
+// @Description 发起流程前预览第一审批节点，variables 用于网关条件计算
+// @Tags 流程任务
+// @Accept json
+// @Produce json
+// @Param body body object true "发起预览请求体" SchemaExample({"defId":"procdef_xxx","variables":{"days":3}})
+// @Success 200 {object} response.Response "查询成功"
+// @Router /flowable/task/nextFlowNodeByStart [post]
+// @Security BearerAuth
 func (h *WfTaskHandler) NextFlowNodeByStart(c *gin.Context) {
 	var body struct {
 		DefID     string                 `json:"defId" binding:"required"` // 流程定义ID
@@ -184,6 +247,15 @@ func (h *WfTaskHandler) NextFlowNodeByStart(c *gin.Context) {
 // 对标原项目 FlowTaskController.taskReject()
 //
 // 请求体：{"taskId": "task_xxx", "comment": "申请信息不全"}
+// @Summary 驳回任务
+// @Description 驳回当前任务，流程回到上一审批节点
+// @Tags 流程任务
+// @Accept json
+// @Produce json
+// @Param body body object true "驳回请求体" SchemaExample({"taskId":"task_xxx","comment":"申请信息不全"})
+// @Success 200 {object} response.Response "驳回成功"
+// @Router /flowable/task/reject [post]
+// @Security BearerAuth
 func (h *WfTaskHandler) Reject(c *gin.Context) {
 	var body struct {
 		TaskID  string `json:"taskId" binding:"required"` // 任务ID
@@ -211,6 +283,15 @@ func (h *WfTaskHandler) Reject(c *gin.Context) {
 // 对标原项目 FlowTaskController.taskReturn()
 //
 // 请求体：{"taskId": "task_xxx", "targetKey": "task_manager", "comment": "请重新填写"}
+// @Summary 退回任务
+// @Description 退回任务到指定历史节点（targetKey 从 returnList 接口获取）
+// @Tags 流程任务
+// @Accept json
+// @Produce json
+// @Param body body object true "退回请求体" SchemaExample({"taskId":"task_xxx","targetKey":"task_manager","comment":"请重新填写"})
+// @Success 200 {object} response.Response "退回成功"
+// @Router /flowable/task/return [post]
+// @Security BearerAuth
 func (h *WfTaskHandler) Return(c *gin.Context) {
 	var body struct {
 		TaskID    string `json:"taskId" binding:"required"`    // 任务ID
@@ -239,6 +320,15 @@ func (h *WfTaskHandler) Return(c *gin.Context) {
 // 对标原项目 FlowTaskController.delegate()
 //
 // 请求体：{"taskId": "task_xxx", "assignee": "102"}
+// @Summary 委派任务
+// @Description 把当前任务委派给他人办理，任务仍归属当前办理人，被委派人完成后可归还
+// @Tags 流程任务
+// @Accept json
+// @Produce json
+// @Param body body object true "委派请求体" SchemaExample({"taskId":"task_xxx","assignee":"102"})
+// @Success 200 {object} response.Response "委派成功"
+// @Router /flowable/task/delegateTask [post]
+// @Security BearerAuth
 func (h *WfTaskHandler) DelegateTask(c *gin.Context) {
 	var body struct {
 		TaskID   string `json:"taskId" binding:"required"`   // 任务ID
@@ -266,6 +356,15 @@ func (h *WfTaskHandler) DelegateTask(c *gin.Context) {
 // 对标原项目 FlowTaskController.resolveTask()
 //
 // 请求体：{"taskId": "task_xxx"}
+// @Summary 归还任务
+// @Description 被委派人完成任务后归还给原办理人
+// @Tags 流程任务
+// @Accept json
+// @Produce json
+// @Param body body object true "归还请求体" SchemaExample({"taskId":"task_xxx"})
+// @Success 200 {object} response.Response "归还成功"
+// @Router /flowable/task/resolveTask [post]
+// @Security BearerAuth
 func (h *WfTaskHandler) ResolveTask(c *gin.Context) {
 	var body struct {
 		TaskID string `json:"taskId" binding:"required"` // 任务ID
@@ -292,6 +391,15 @@ func (h *WfTaskHandler) ResolveTask(c *gin.Context) {
 // 对标原项目 FlowTaskController.assign()
 //
 // 请求体：{"taskId": "task_xxx", "assignee": "102"}
+// @Summary 转办任务
+// @Description 把当前任务直接转给他人办理，原办理人不再保留该任务
+// @Tags 流程任务
+// @Accept json
+// @Produce json
+// @Param body body object true "转办请求体" SchemaExample({"taskId":"task_xxx","assignee":"102"})
+// @Success 200 {object} response.Response "转办成功"
+// @Router /flowable/task/assignTask [post]
+// @Security BearerAuth
 func (h *WfTaskHandler) TransferTask(c *gin.Context) {
 	var body struct {
 		TaskID   string `json:"taskId" binding:"required"`   // 任务ID
@@ -319,6 +427,15 @@ func (h *WfTaskHandler) TransferTask(c *gin.Context) {
 // 对标原项目 FlowTaskController.claim()
 //
 // 请求体：{"taskId": "task_xxx"}
+// @Summary 认领任务
+// @Description 认领候选人任务，成为当前办理人
+// @Tags 流程任务
+// @Accept json
+// @Produce json
+// @Param body body object true "认领请求体" SchemaExample({"taskId":"task_xxx"})
+// @Success 200 {object} response.Response "认领成功"
+// @Router /flowable/task/claim [post]
+// @Security BearerAuth
 func (h *WfTaskHandler) Claim(c *gin.Context) {
 	var body struct {
 		TaskID string `json:"taskId" binding:"required"` // 任务ID
@@ -345,6 +462,15 @@ func (h *WfTaskHandler) Claim(c *gin.Context) {
 // 对标原项目 FlowTaskController.unClaim()
 //
 // 请求体：{"taskId": "task_xxx"}
+// @Summary 取消认领任务
+// @Description 已认领的任务退回为候选人状态
+// @Tags 流程任务
+// @Accept json
+// @Produce json
+// @Param body body object true "取消认领请求体" SchemaExample({"taskId":"task_xxx"})
+// @Success 200 {object} response.Response "取消认领成功"
+// @Router /flowable/task/unClaim [post]
+// @Security BearerAuth
 func (h *WfTaskHandler) Unclaim(c *gin.Context) {
 	var body struct {
 		TaskID string `json:"taskId" binding:"required"` // 任务ID
@@ -371,6 +497,15 @@ func (h *WfTaskHandler) Unclaim(c *gin.Context) {
 // 对标原项目 FlowTaskController.addMultiInstanceExecution()
 //
 // 请求体：{"taskId": "task_xxx", "userIds": ["102", "105"]}
+// @Summary 加签
+// @Description 给当前会签任务新增审批人（可多人）
+// @Tags 流程任务
+// @Accept json
+// @Produce json
+// @Param body body object true "加签请求体" SchemaExample({"taskId":"task_xxx","userIds":["102","105"]})
+// @Success 200 {object} response.Response "加签成功"
+// @Router /flowable/task/addSign [post]
+// @Security BearerAuth
 func (h *WfTaskHandler) AddSign(c *gin.Context) {
 	var body struct {
 		TaskID  string   `json:"taskId" binding:"required"`  // 任务ID
@@ -406,6 +541,15 @@ func (h *WfTaskHandler) AddSign(c *gin.Context) {
 // 对标原项目 FlowTaskController.deleteMultiInstanceExecution()
 //
 // 请求体：{"taskId": "task_xxx", "userId": "105"}
+// @Summary 减签
+// @Description 从会签任务中移除指定审批人
+// @Tags 流程任务
+// @Accept json
+// @Produce json
+// @Param body body object true "减签请求体" SchemaExample({"taskId":"task_xxx","userId":"105"})
+// @Success 200 {object} response.Response "减签成功"
+// @Router /flowable/task/removeSign [post]
+// @Security BearerAuth
 func (h *WfTaskHandler) RemoveSign(c *gin.Context) {
 	var body struct {
 		TaskID string `json:"taskId" binding:"required"` // 任务ID
@@ -439,6 +583,15 @@ func (h *WfTaskHandler) RemoveSign(c *gin.Context) {
 // ReturnList 获取可驳回的节点列表
 // POST /flowable/task/returnList
 // 对标原项目 FlowTaskController.findReturnTaskList()
+// @Summary 获取可退回的节点列表
+// @Description 查询当前任务可退回的历史节点，供退回操作选择 targetKey
+// @Tags 流程任务
+// @Accept json
+// @Produce json
+// @Param body body object true "可退回节点查询请求体" SchemaExample({"taskId":"task_xxx"})
+// @Success 200 {object} response.Response "查询成功"
+// @Router /flowable/task/returnList [post]
+// @Security BearerAuth
 func (h *WfTaskHandler) ReturnList(c *gin.Context) {
 	var body struct {
 		TaskID string `json:"taskId" binding:"required"` // 当前任务ID

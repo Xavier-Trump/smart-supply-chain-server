@@ -154,6 +154,12 @@ func (b *FlowElBuilder) userIDsOfRole(roleID int64) []string {
 	return ids
 }
 
+// ToInt64 将表达式传入的 userId 统一转为 int64
+// 导出包装：供 service_test 包单测使用，逻辑同 toInt64
+func ToInt64(v interface{}) int64 {
+	return toInt64(v)
+}
+
 // toInt64 将表达式传入的 userId 统一转为 int64
 // 兼容 float64（流程变量解析结果）、int64/int（内存构造的变量）、string（外部传入）
 func toInt64(v interface{}) int64 {

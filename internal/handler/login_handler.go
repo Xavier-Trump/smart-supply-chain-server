@@ -26,6 +26,15 @@ func NewLoginHandler(loginSvc LoginService) *LoginHandler {
 }
 
 // Login 处理登录请求
+// @Summary 用户登录
+// @Description 用户名密码登录（含验证码），成功返回 token，后续请求在 Authorization 头携带 Bearer token
+// @Tags 认证
+// @Accept json
+// @Produce json
+// @Param body body model.LoginBody true "登录请求体"
+// @Success 200 {object} response.Response "登录成功，token 字段为 JWT"
+// @Failure 500 {object} response.Response "用户名或密码错误"
+// @Router /login [post]
 func (h *LoginHandler) Login(c *gin.Context) {
 	var body model.LoginBody
 	if err := c.ShouldBindJSON(&body); err != nil {

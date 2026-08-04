@@ -1,0 +1,881 @@
+basePath: /
+definitions:
+  model.LoginBody:
+    properties:
+      code:
+        description: 验证码答案
+        type: string
+      password:
+        type: string
+      username:
+        type: string
+      uuid:
+        description: 验证码标识
+        type: string
+    required:
+    - password
+    - username
+    type: object
+  response.PageResult:
+    properties:
+      code:
+        type: integer
+      msg:
+        type: string
+      rows: {}
+      total:
+        type: integer
+    type: object
+  response.Response:
+    properties:
+      code:
+        type: integer
+      data: {}
+      msg:
+        type: string
+    type: object
+host: localhost:8080
+info:
+  contact: {}
+  description: |-
+    智慧供应链管理系统后端接口文档（Go + Gin 重写版）
+    工作流引擎 API 对标原项目 Flowable 流程定义/实例/任务三组接口
+    所有需认证接口须在请求头携带 Authorization: Bearer {token}（除登录、验证码、健康检查、Swagger 文档外）
+  title: 智慧供应链管理系统 API
+  version: "1.0"
+paths:
+  /captchaImage:
+    get:
+      description: 生成数学验证码图片并返回 uuid 与 base64 图片，登录时需携带 code 与 uuid；captchaEnabled=false
+        时验证码关闭
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 操作成功，data 包含 uuid 与验证码图片 base64
+          schema:
+            $ref: '#/definitions/response.Response'
+      summary: 获取验证码
+      tags:
+      - 认证
+  /flowable/definition/{deploymentIDs}:
+    delete:
+      description: 按部署ID删除流程定义，支持逗号分隔批量删除（级联删除部署与实例）
+      parameters:
+      - description: 部署ID（多个用逗号分隔）
+        in: path
+        name: deploymentIDs
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 删除成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 删除流程定义
+      tags:
+      - 流程定义
+  /flowable/definition/{id}:
+    get:
+      description: 按流程定义ID查询详情
+      parameters:
+      - description: 流程定义ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 查询流程定义详情
+      tags:
+      - 流程定义
+  /flowable/definition/activeList:
+    get:
+      description: 发起流程时的下拉选项，仅返回状态为激活且版本最新的流程定义
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 获取激活状态的流程定义列表
+      tags:
+      - 流程定义
+  /flowable/definition/import:
+    post:
+      consumes:
+      - multipart/form-data
+      description: 上传 .bpmn 文件部署流程定义，文件名去除 .bpmn 后缀作为部署名称
+      parameters:
+      - description: BPMN 流程定义文件（.bpmn）
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 导入成功，data 为流程定义详情
+          schema:
+            $ref: '#/definitions/response.Response'
+        "400":
+          description: 请求参数错误
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 导入 BPMN 流程定义文件
+      tags:
+      - 流程定义
+  /flowable/definition/import/json:
+    post:
+      consumes:
+      - application/json
+      description: 前端流程设计器保存，提交流程名称与 BPMN XML 字符串
+      parameters:
+      - description: 流程定义保存请求体
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 保存成功，data 为流程定义详情
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 通过 JSON 导入流程定义
+      tags:
+      - 流程定义
+  /flowable/definition/list:
+    get:
+      description: 支持关键字模糊搜索，返回分页数据（rows 为流程定义数组）
+      parameters:
+      - description: 关键字（流程名称或标识）
+        in: query
+        name: keyword
+        type: string
+      - default: 1
+        description: 页码，默认 1
+        in: query
+        name: pageNum
+        type: integer
+      - default: 10
+        description: 每页条数，默认 10
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            $ref: '#/definitions/response.PageResult'
+      security:
+      - BearerAuth: []
+      summary: 分页查询流程定义列表
+      tags:
+      - 流程定义
+  /flowable/definition/read/xml/{id}:
+    get:
+      description: 按流程定义ID返回 BPMN XML 内容（data 为字符串）
+      parameters:
+      - description: 流程定义ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功，data 为 BPMN XML 字符串
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 读取流程定义 BPMN XML
+      tags:
+      - 流程定义
+  /flowable/definition/readImage/{id}:
+    get:
+      description: 当前返回空图占位，后续由前端 Vue Flow 渲染高亮流程图
+      parameters:
+      - description: 流程定义ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 读取流程图
+      tags:
+      - 流程定义
+  /flowable/definition/updateState:
+    put:
+      consumes:
+      - application/json
+      description: 激活（1）或挂起（2）流程定义，挂起后不可发起新流程
+      parameters:
+      - description: 状态更新请求体
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 操作成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 设置流程定义状态
+      tags:
+      - 流程定义
+  /flowable/definition/versions/{key}:
+    get:
+      description: 按流程标识Key查询所有历史版本（含最新版，按版本号倒序）
+      parameters:
+      - description: 流程标识Key
+        in: path
+        name: key
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 查询流程定义版本历史
+      tags:
+      - 流程定义
+  /flowable/instance/{instanceId}:
+    get:
+      description: 按流程实例ID查询详情
+      parameters:
+      - description: 流程实例ID
+        in: path
+        name: instanceId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 查询流程实例详情
+      tags:
+      - 流程实例
+  /flowable/instance/{instanceIds}:
+    delete:
+      description: 按流程实例ID删除，支持逗号分隔批量删除
+      parameters:
+      - description: 流程实例ID（多个用逗号分隔）
+        in: path
+        name: instanceIds
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 删除成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 删除流程实例
+      tags:
+      - 流程实例
+  /flowable/instance/cancel:
+    post:
+      consumes:
+      - application/json
+      description: 发起人取消自己发起的流程实例（仅限未结束实例）
+      parameters:
+      - description: 取消申请请求体
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 取消成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 取消申请
+      tags:
+      - 流程实例
+  /flowable/instance/myProcess:
+    get:
+      description: 分页查询当前登录用户发起的流程实例
+      parameters:
+      - description: 关键字
+        in: query
+        name: keyword
+        type: string
+      - default: 1
+        description: 页码，默认 1
+        in: query
+        name: pageNum
+        type: integer
+      - default: 10
+        description: 每页条数，默认 10
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            $ref: '#/definitions/response.PageResult'
+      security:
+      - BearerAuth: []
+      summary: 查询我发起的流程列表
+      tags:
+      - 流程实例
+  /flowable/instance/revoke:
+    post:
+      consumes:
+      - application/json
+      description: 撤回已提交的流程实例，退回至发起节点，仅限第一个任务未完成时
+      parameters:
+      - description: 撤回请求体
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 撤回成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 撤回流程
+      tags:
+      - 流程实例
+  /flowable/instance/startBy/{procDefId}:
+    post:
+      consumes:
+      - application/json
+      description: 按流程定义ID发起新流程实例，请求体为流程变量（Map），用于网关条件计算与表单数据，允许空 body
+      parameters:
+      - description: 流程定义ID
+        in: path
+        name: procDefId
+        required: true
+        type: string
+      - description: 流程变量（Map）
+        in: body
+        name: body
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 流程启动成功，data 为流程实例详情
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 发起流程
+      tags:
+      - 流程实例
+  /flowable/task/{taskId}:
+    get:
+      description: 按任务ID查询单个任务的详情信息
+      parameters:
+      - description: 任务ID
+        in: path
+        name: taskId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 查询任务详情
+      tags:
+      - 流程任务
+  /flowable/task/addSign:
+    post:
+      consumes:
+      - application/json
+      description: 给当前会签任务新增审批人（可多人）
+      parameters:
+      - description: 加签请求体
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 加签成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 加签
+      tags:
+      - 流程任务
+  /flowable/task/assignTask:
+    post:
+      consumes:
+      - application/json
+      description: 把当前任务直接转给他人办理，原办理人不再保留该任务
+      parameters:
+      - description: 转办请求体
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 转办成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 转办任务
+      tags:
+      - 流程任务
+  /flowable/task/claim:
+    post:
+      consumes:
+      - application/json
+      description: 认领候选人任务，成为当前办理人
+      parameters:
+      - description: 认领请求体
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 认领成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 认领任务
+      tags:
+      - 流程任务
+  /flowable/task/complete:
+    post:
+      consumes:
+      - application/json
+      description: 办理当前任务并使流程流转到下一节点，variables 可指定下一节点审批人
+      parameters:
+      - description: 审批通过请求体
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 审批通过
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 审批通过
+      tags:
+      - 流程任务
+  /flowable/task/delegateTask:
+    post:
+      consumes:
+      - application/json
+      description: 把当前任务委派给他人办理，任务仍归属当前办理人，被委派人完成后可归还
+      parameters:
+      - description: 委派请求体
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 委派成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 委派任务
+      tags:
+      - 流程任务
+  /flowable/task/finishedList:
+    get:
+      description: 分页查询当前登录用户已办理的任务
+      parameters:
+      - description: 关键字
+        in: query
+        name: keyword
+        type: string
+      - default: 1
+        description: 页码，默认 1
+        in: query
+        name: pageNum
+        type: integer
+      - default: 10
+        description: 每页条数，默认 10
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            $ref: '#/definitions/response.PageResult'
+      security:
+      - BearerAuth: []
+      summary: 查询已办任务列表
+      tags:
+      - 流程任务
+  /flowable/task/flowRecord:
+    get:
+      description: 按流程实例ID查询流转历史，data.flowList 为流转记录数组，按时间倒序
+      parameters:
+      - description: 流程实例ID
+        in: query
+        name: procInsId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 查询流程流转记录
+      tags:
+      - 流程任务
+  /flowable/task/nextFlowNode:
+    post:
+      consumes:
+      - application/json
+      description: 根据当前任务计算流程流转到下一节点的候选列表（含网关条件判断）
+      parameters:
+      - description: 下一节点预览请求体
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功，流程已完结时 data 为 null
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 获取审批时的下一节点预览
+      tags:
+      - 流程任务
+  /flowable/task/nextFlowNodeByStart:
+    post:
+      consumes:
+      - application/json
+      description: 发起流程前预览第一审批节点，variables 用于网关条件计算
+      parameters:
+      - description: 发起预览请求体
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 获取发起流程时的下一节点预览
+      tags:
+      - 流程任务
+  /flowable/task/reject:
+    post:
+      consumes:
+      - application/json
+      description: 驳回当前任务，流程回到上一审批节点
+      parameters:
+      - description: 驳回请求体
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 驳回成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 驳回任务
+      tags:
+      - 流程任务
+  /flowable/task/removeSign:
+    post:
+      consumes:
+      - application/json
+      description: 从会签任务中移除指定审批人
+      parameters:
+      - description: 减签请求体
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 减签成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 减签
+      tags:
+      - 流程任务
+  /flowable/task/resolveTask:
+    post:
+      consumes:
+      - application/json
+      description: 被委派人完成任务后归还给原办理人
+      parameters:
+      - description: 归还请求体
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 归还成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 归还任务
+      tags:
+      - 流程任务
+  /flowable/task/return:
+    post:
+      consumes:
+      - application/json
+      description: 退回任务到指定历史节点（targetKey 从 returnList 接口获取）
+      parameters:
+      - description: 退回请求体
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 退回成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 退回任务
+      tags:
+      - 流程任务
+  /flowable/task/returnList:
+    post:
+      consumes:
+      - application/json
+      description: 查询当前任务可退回的历史节点，供退回操作选择 targetKey
+      parameters:
+      - description: 可退回节点查询请求体
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 获取可退回的节点列表
+      tags:
+      - 流程任务
+  /flowable/task/todoList:
+    get:
+      description: 分页查询当前登录用户的待办任务
+      parameters:
+      - description: 关键字
+        in: query
+        name: keyword
+        type: string
+      - default: 1
+        description: 页码，默认 1
+        in: query
+        name: pageNum
+        type: integer
+      - default: 10
+        description: 每页条数，默认 10
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            $ref: '#/definitions/response.PageResult'
+      security:
+      - BearerAuth: []
+      summary: 查询待办任务列表
+      tags:
+      - 流程任务
+  /flowable/task/unClaim:
+    post:
+      consumes:
+      - application/json
+      description: 已认领的任务退回为候选人状态
+      parameters:
+      - description: 取消认领请求体
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 取消认领成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 取消认领任务
+      tags:
+      - 流程任务
+  /login:
+    post:
+      consumes:
+      - application/json
+      description: 用户名密码登录（含验证码），成功返回 token，后续请求在 Authorization 头携带 Bearer token
+      parameters:
+      - description: 登录请求体
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.LoginBody'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 登录成功，token 字段为 JWT
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: 用户名或密码错误
+          schema:
+            $ref: '#/definitions/response.Response'
+      summary: 用户登录
+      tags:
+      - 认证
+schemes:
+- http
+securityDefinitions:
+  BearerAuth:
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"

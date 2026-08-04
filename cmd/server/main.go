@@ -2,7 +2,24 @@
 // 基于 Gin + GORM + JWT，提供 RBAC 权限管理、BPMN 工作流引擎、动态表单等功能
 //
 // 启动方式：go run cmd/server/main.go
+//
+// Swagger 文档地址：http://localhost:8080/swagger/index.html
+// 文档由 swag init 从本文件与 handler 的注解自动生成（docs 目录）
+// 重新生成文档：swag init -g cmd/server/main.go
 package main
+
+// @title 智慧供应链管理系统 API
+// @version 1.0
+// @description 智慧供应链管理系统后端接口文档（Go + Gin 重写版）
+// @description 工作流引擎 API 对标原项目 Flowable 流程定义/实例/任务三组接口
+// @description 所有需认证接口须在请求头携带 Authorization: Bearer {token}（除登录、验证码、健康检查、Swagger 文档外）
+// @host localhost:8080
+// @BasePath /
+// @schemes http
+// @securityDefinitions.apikey BearerAuth
+// @in header
+// @name Authorization
+// @tokenUrl /login
 
 import (
 	"fmt"
@@ -19,7 +36,11 @@ import (
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/repository"
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/service"
 	"github.com/Xavier-Trump/smart-supply-chain-server/pkg/response"
+	// 导入 docs 包以注册 swagger 文档（docs.go 的 init 会调用 swag.Register）
+	_ "github.com/Xavier-Trump/smart-supply-chain-server/docs"
 	"github.com/gin-gonic/gin"
+	swaggerFiles "github.com/swaggo/files"
+	ginSwagger "github.com/swaggo/gin-swagger"
 )
 
 func main() {
@@ -103,6 +124,10 @@ func main() {
 	})
 	r.GET("/captchaImage", captchaHandler.CaptchaImage)
 	r.POST("/login", loginHandler.Login)
+
+	// Swagger UI 文档（公开访问，无需认证）
+	// 文档数据源：/swagger/doc.json（由 swag init 生成，供前端与调试工具直接拉取）
+	r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
 	// 需认证路由组
 	auth := r.Group("")

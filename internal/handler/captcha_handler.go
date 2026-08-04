@@ -26,6 +26,12 @@ func NewCaptchaHandler(svc CaptchaService) *CaptchaHandler {
 }
 
 // CaptchaImage 生成并返回验证码图片
+// @Summary 获取验证码
+// @Description 生成数学验证码图片并返回 uuid 与 base64 图片，登录时需携带 code 与 uuid；captchaEnabled=false 时验证码关闭
+// @Tags 认证
+// @Produce json
+// @Success 200 {object} response.Response "操作成功，data 包含 uuid 与验证码图片 base64"
+// @Router /captchaImage [get]
 func (h *CaptchaHandler) CaptchaImage(c *gin.Context) {
 	if !config.Cfg.Captcha.Enabled {
 		c.JSON(http.StatusOK, gin.H{
