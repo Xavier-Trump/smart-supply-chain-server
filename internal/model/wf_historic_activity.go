@@ -5,7 +5,7 @@ import "time"
 // HistoricActivity 历史活动记录，对标原项目 act_hi_actinst 表
 // 记录流程中每个节点的执行轨迹，包括开始事件、结束事件、网关、用户任务
 type HistoricActivity struct {
-	ID                string     `gorm:"column:id;type:varchar(64);primaryKey" json:"id"`                  // 活动记录ID
+	ID                string     `gorm:"column:id;type:varchar(255);primaryKey" json:"id"`                 // 活动记录ID
 	ProcessInstanceID string     `gorm:"column:proc_inst_id;type:varchar(64);not null" json:"procInstId"`  // 流程实例ID
 	ActivityID        string     `gorm:"column:activity_id;type:varchar(255);not null" json:"activityId"`  // BPMN 节点ID
 	ActivityName      string     `gorm:"column:activity_name;type:varchar(255)" json:"activityName"`       // 节点名称

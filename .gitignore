@@ -27,6 +27,10 @@
 # Dependencies
 vendor/
 
+# Vite cache (from root-cwd preview runs)
+.vite/
+node_modules/
+
 # Build
 /bin/
 /tmp/

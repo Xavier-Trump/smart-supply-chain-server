@@ -209,10 +209,13 @@ func (s *FormService) GetTaskFormData(taskID string) (map[string]interface{}, er
 		newWidgets := toWidgetSlice(newData["widgetList"])
 
 		// d. 预置新字段变量为 null（图片上传组件兼容，字段ID 作为变量名）
+		// 仅预置历史变量中不存在的字段，避免覆盖已填数据
 		for _, w := range newWidgets {
 			if wm, ok := w.(map[string]interface{}); ok {
 				if fid, ok := wm["id"].(string); ok && fid != "" {
-					allVars[fid] = nil
+					if _, exists := allVars[fid]; !exists {
+						allVars[fid] = nil
+					}
 				}
 			}
 		}

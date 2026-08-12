@@ -96,3 +96,23 @@ export interface SystemRole {
   remark?: string
   createTime?: string
 }
+
+/** 表单模板 */
+export interface FormTemplate {
+  formId: number
+  formName: string
+  formContent: string
+  createTime?: string
+  updateTime?: string
+}
+
+/** 流程定义（列表行） */
+export interface ProcessDefinition {
+  definitionId: string
+  deploymentId: string
+  name: string
+  key?: string
+  version?: number
+  suspensionState?: number
+  deploymentTime?: string
+}

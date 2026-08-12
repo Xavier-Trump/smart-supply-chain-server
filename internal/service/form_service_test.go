@@ -291,6 +291,41 @@ func TestGetTaskFormData_NewFormInvalidJSON(t *testing.T) {
 	}
 }
 
+// TestGetTaskFormData_SameFormFieldNotOverwritten Day12 回归：新表单字段ID与历史字段重叠时不覆盖历史值
+// 历史变量里 title="采购服务器申请"，新表单（与发起节点同表单）也含 title 字段
+// 断言返回的 title 仍为历史字符串而非 nil（修复前第 6.d 步 allVars[fid]=nil 会覆盖历史值）
+func TestGetTaskFormData_SameFormFieldNotOverwritten(t *testing.T) {
+	svc, mock := newFormSqlMockService(t)
+	// 审批节点 formKey 绑定与发起节点相同的表单（formID=2）
+	expectTaskByFormKey(mock, "task_1", "pi_1", "2")
+	// 历史变量：formJson（历史表单）+ title（发起时已填字段，与审批节点表单字段重叠）
+	expectProcessVariables(mock, "pi_1", [][]string{
+		{"pv_1", "pi_1", "formJson", `{"widgetList":[{"id":"title","options":{"required":true}}]}`},
+		{"pv_2", "pi_1", "title", "采购服务器申请"},
+	})
+	// 审批节点新表单含与历史重叠的 title 字段 + 全新的 remark 字段
+	const formContent = `{"widgetList":[{"id":"title","type":"input"},{"id":"remark","type":"textarea"}]}`
+	expectFormByID(mock, 2, formContent)
+	got, err := svc.GetTaskFormData("task_1")
+	if err != nil {
+		t.Fatalf("GetTaskFormData err = %v", err)
+	}
+	// 历史已填值不被预置 null 覆盖
+	if got["title"] != "采购服务器申请" {
+		t.Errorf("title 变量 = %v, want 采购服务器申请（历史值不应被覆盖）", got["title"])
+	}
+	// 历史变量中不存在的新字段仍预置为 nil（图片上传组件兼容）
+	if got["remark"] != nil {
+		t.Errorf("remark 变量 = %v, want nil", got["remark"])
+	}
+	// 合并后的 widgetList = 历史 title + 新表单 title + remark（字段允许重叠，历史只读保护后叠加）
+	formJSON := got["formJson"].(map[string]interface{})
+	widgets := formJSON["widgetList"].([]interface{})
+	if len(widgets) != 3 {
+		t.Errorf("widgetList 长度 = %d, want 3", len(widgets))
+	}
+}
+
 // TestGetTaskFormData_MergeOK 验证历史字段与新表单字段合并
 // 1 个历史字段（disabled=true） + 2 个新字段 → widgetList 长度 3
 // 新字段在流程变量里预置为 null，formJson 为嵌套 map 而非字符串

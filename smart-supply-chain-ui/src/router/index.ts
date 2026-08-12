@@ -9,6 +9,9 @@ const componentMap: Record<string, () => Promise<{ default: Component }>> = {
   'system/user/index': () => import('../views/system/user/index.vue'),
   'system/role/index': () => import('../views/system/role/index.vue'),
   'system/menu/index': () => import('../views/system/menu/index.vue'),
+  'flowable/form/index': () => import('../views/flowable/form/index.vue'),
+  'flowable/form/design': () => import('../views/flowable/form/design.vue'),
+  'flowable/form/deploy': () => import('../views/flowable/form/deploy.vue'),
 }
 
 const rootRoute: RouteRecordRaw = {
