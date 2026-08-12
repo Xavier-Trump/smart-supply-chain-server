@@ -114,6 +114,7 @@ func parseUserTasks(model *BPMNModel, proc bpmnProcess) {
 		element.UserType = ut.UserType
 		element.DataType = ut.DataType
 		element.ExpressionID = ut.ExpID
+		element.FormKey = ut.FormKey
 
 		// 多实例配置（会签）
 		if ut.MultiInstance != nil {

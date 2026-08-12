@@ -1443,6 +1443,7 @@ func (s *WfTaskService) forwardWalk(bpmnModel *bpmn.BPMNModel, currentID string,
 				ProcessInstanceID: procInstID,
 				TaskDefinitionKey: target.ID,
 				Name:              target.Name,
+				FormKey:           target.FormKey,
 				Status:            model.TaskStatusTodo,
 				CreateTime:        now,
 			}

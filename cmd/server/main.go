@@ -65,6 +65,9 @@ func main() {
 		&model.Task{},
 		&model.HistoricActivity{},
 		&model.ProcessVariable{},
+		// 动态表单表（第三阶段 Day 11.1）
+		&model.Form{},
+		&model.DeployForm{},
 	); err != nil {
 		log.Fatalf("数据库迁移失败: %v", err)
 	}
@@ -111,6 +114,15 @@ func main() {
 	wfTaskRepo := repository.NewWfTaskRepo(database.DB)
 	wfTaskSvc := service.NewWfTaskService(wfTaskRepo, wfInstRepo, wfDefRepo, userRepo, deptRepo, flowElBuilder)
 	wfTaskHandler := handler.NewWfTaskHandler(wfTaskSvc)
+	// 动态表单服务（第三阶段 Day 11.2）
+	formRepo := repository.NewFormRepo(database.DB)
+	// 表单挂载仓库声明提前：Day 11.5/11.6 的表单服务需要它查发起/回显表单
+	deployFormRepo := repository.NewDeployFormRepo(database.DB)
+	formSvc := service.NewFormService(formRepo, deployFormRepo, wfTaskRepo, wfInstRepo, wfDefRepo)
+	formHandler := handler.NewFormHandler(formSvc)
+	// 表单挂载服务（第三阶段 Day 11.3）
+	deployFormSvc := service.NewDeployFormService(deployFormRepo, formRepo, wfDefRepo)
+	deployFormHandler := handler.NewDeployFormHandler(deployFormSvc)
 
 	// 初始化认证中间件
 	authMiddleware := middleware.NewAuthMiddleware(tokenSvc)
@@ -221,6 +233,20 @@ func main() {
 	auth.POST("/flowable/task/nextFlowNode", middleware.RequirePermission("flowable:task:query"), wfTaskHandler.NextFlowNode)
 	auth.POST("/flowable/task/nextFlowNodeByStart", middleware.RequirePermission("flowable:task:query"), wfTaskHandler.NextFlowNodeByStart)
 	auth.GET("/flowable/task/:taskId", middleware.RequirePermission("flowable:task:query"), wfTaskHandler.GetTaskByID)
+
+	// 动态表单路由（第三阶段 Day 11.2）
+	// 注意：GET /flowable/form/:formId 必须在 /flowable/form/list 与 /flowable/form/formList 之后注册（Gin 通配路由规则）
+	// Day 11.5/11.6：startFormData 与 taskFormData 也必须在 :formId 通配路由之前注册
+	auth.GET("/flowable/form/list", middleware.RequirePermission("flowable:form:list"), formHandler.List)
+	auth.GET("/flowable/form/formList", middleware.RequirePermission("flowable:form:list"), formHandler.FormList)
+	auth.GET("/flowable/form/startFormData", middleware.RequirePermission("flowable:form:query"), formHandler.GetStartFormData)
+	auth.GET("/flowable/form/taskFormData", middleware.RequirePermission("flowable:form:query"), formHandler.GetTaskFormData)
+	auth.GET("/flowable/form/:formId", middleware.RequirePermission("flowable:form:query"), formHandler.GetInfo)
+	auth.POST("/flowable/form", middleware.RequirePermission("flowable:form:add"), formHandler.Add)
+	auth.PUT("/flowable/form", middleware.RequirePermission("flowable:form:edit"), formHandler.Edit)
+	auth.DELETE("/flowable/form/:formIds", middleware.RequirePermission("flowable:form:remove"), formHandler.Remove)
+	auth.POST("/flowable/form/export", middleware.RequirePermission("flowable:form:export"), formHandler.Export)
+	auth.POST("/flowable/form/addDeployForm", middleware.RequirePermission("flowable:form:add"), deployFormHandler.AddDeployForm)
 
 	// 启动服务
 	r.Run(fmt.Sprintf(":%d", config.Cfg.Server.Port))

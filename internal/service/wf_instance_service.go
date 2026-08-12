@@ -159,6 +159,7 @@ func (s *WfInstanceService) autoCompleteFirstTask(procDefID string, pd *model.Pr
 			ProcessInstanceID: procInstID,
 			TaskDefinitionKey: firstTask.ID,
 			Name:              firstTask.Name,
+			FormKey:           firstTask.FormKey,
 			Status:            model.TaskStatusTodo,
 			CreateTime:        now,
 		}
@@ -186,6 +187,7 @@ func (s *WfInstanceService) autoCompleteFirstTask(procDefID string, pd *model.Pr
 		ProcessInstanceID: procInstID,
 		TaskDefinitionKey: firstTask.ID,
 		Name:              firstTask.Name,
+		FormKey:           firstTask.FormKey,
 		Assignee:          fmt.Sprintf("%d", startUserID),
 		Status:            model.TaskStatusDone,
 		CreateTime:        now,
@@ -255,6 +257,7 @@ func (s *WfInstanceService) createNextNodeTasks(bpmnModel *bpmn.BPMNModel, compl
 				ProcessInstanceID: procInstID,
 				TaskDefinitionKey: tgt.ID,
 				Name:              tgt.Name,
+				FormKey:           tgt.FormKey,
 				Status:            model.TaskStatusTodo,
 				CreateTime:        now,
 			}
@@ -284,6 +287,7 @@ func (s *WfInstanceService) createNextNodeTasks(bpmnModel *bpmn.BPMNModel, compl
 						ProcessInstanceID: procInstID,
 						TaskDefinitionKey: gwTarget.ID,
 						Name:              gwTarget.Name,
+						FormKey:           gwTarget.FormKey,
 						Status:            model.TaskStatusTodo,
 						CreateTime:        now,
 					}

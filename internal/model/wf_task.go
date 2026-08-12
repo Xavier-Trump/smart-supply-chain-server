@@ -13,6 +13,7 @@ type Task struct {
 	Owner             string     `gorm:"column:owner;type:varchar(64)" json:"owner"`                          // 委派人（原办理人，委派场景下记录）
 	DelegationState   int        `gorm:"column:delegation_state;not null;default:0" json:"delegationState"`   // 委派状态 0=正常 1=委派中
 	Candidates        string     `gorm:"column:candidates;type:text" json:"candidates"`                       // 候选人列表 JSON 数组字符串
+	FormKey           string     `gorm:"column:form_key;type:varchar(64)" json:"formKey"`                       // 节点绑定的表单ID（BPMN flowable:formKey，关联 sys_form.form_id）
 	Status            int        `gorm:"column:status;not null;default:1" json:"status"`                       // 任务状态 1=待办 2=已办
 	CreateTime        *time.Time `gorm:"column:create_time" json:"createTime"`                                // 任务创建时间
 	EndTime           *time.Time `gorm:"column:end_time" json:"endTime"`                                      // 任务完成时间

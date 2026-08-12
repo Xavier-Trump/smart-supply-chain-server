@@ -26,6 +26,7 @@ type FlowElement struct {
 	UserType            string                            // 审批人分配模式: assignee/candidateUsers/candidateGroups
 	DataType            string                            // 分配时机: fixed=设计时固定, dynamic=运行时指定
 	ExpressionID        string                            // 动态表达式ID（关联 sys_expression 表）
+	FormKey             string                            // 表单ID（UserTask 专属，BPMN flowable:formKey 属性，关联 sys_form.form_id）
 	ConditionExpression string                            // 网关出线条件表达式（SequenceFlow 专属，如 "${days>3}"）
 	MultiInstance       *MultiInstanceLoopCharacteristics // 多实例配置（会签场景，可为 nil）
 	IncomingFlows       []string                          // 入口连线 ID 列表（运行时填充，不在 XML 中）
@@ -105,6 +106,7 @@ type bpmnUserTask struct {
 	UserType        string                                  `xml:"userType,attr"`      // 审批人分配模式 assignee/candidateUsers/candidateGroups
 	DataType        string                                  `xml:"dataType,attr"`      // 分配时机 fixed/dynamic
 	ExpID           string                                  `xml:"expId,attr"`         // 动态表达式ID（关联 sys_expression）
+	FormKey         string                                  `xml:"formKey,attr"`       // 表单ID（关联 sys_form.form_id）
 	MultiInstance   *bpmnMultiInstanceLoopCharacteristics   `xml:"multiInstanceLoopCharacteristics"`
 }
 
