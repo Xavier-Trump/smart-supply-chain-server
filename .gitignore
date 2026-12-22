@@ -38,3 +38,11 @@ node_modules/
 # Stray test output (was accidentally committed once)
 C:Users15866AppDataLocalTemptest_output.txt
 test_output.txt
+
+# Internal work docs (kept locally, never commit)
+docs/agent.md
+docs/agent工作准则.md
+docs/temp图解.md
+docs/每日任务清单.md
+docs/重写计划书.md
+docs/项目架构与业务分析.md
