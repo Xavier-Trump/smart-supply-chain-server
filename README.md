@@ -1,0 +1,185 @@
+# 智慧供应链管理系统（流程管理基座）
+
+> 基于 Go 的流程驱动型企业管理后台，集成了 **RBAC 权限体系**、**自研 BPMN 工作流引擎** 与 **动态表单**。业务通过「配置流程 + 挂载表单」的方式动态编排，而非硬编码。
+>
+> 项目以「智慧供应链」为应用场景命名，但在架构上刻意未耦合库存、采购、仓储、物流等特定领域实体。其核心定位是可复用的流程管理基座——供应链审批、协作与流转场景可在其上通过流程定义和表单配置落地。
+
+## 核心特性
+
+### 认证与权限
+
+- **登录与会话**：支持可开关的数学验证码、JWT 鉴权与 Redis 会话托管（支持强制下线）。
+- **防爆破策略**：连续登录失败 5 次自动锁定 10 分钟。
+- **细粒度鉴权**：接口声明权限标识（如 `system:user:list`），由中间件结合角色菜单实时校验。
+
+### 系统管理
+
+- **用户管理**：分页查询、检索、增删改、启停、密码重置及 Excel 导入导出。
+- **部门管理**：树形组织架构，支持上下级关系排除校验。
+- **角色管理**：菜单授权、部门数据范围控制、已分配/未分配用户维护。
+- **菜单管理**：目录 / 菜单 / 按钮三级权限，登录后按角色动态生成前端路由。
+- **岗位管理**：字典式岗位维护。
+
+### 自研 BPMN 工作流引擎（`internal/bpmn`）
+
+零外部工作流引擎依赖，覆盖完整生命周期：
+
+- **流程定义**：BPMN XML / JSON 导入、版本管理、流程图读取、挂起与激活。
+- **流程实例**：发起、我发起的、撤销、取消。
+- **任务流转**：待办 / 已办、通过、驳回、退回、转办、委派、签收 / 反签收、加签 / 减签、流转轨迹查询、下一节点预判。
+- **审批人解析**：支持 BPMN 扩展属性、表达式解析、自定义函数及运行时动态指定；启动时可自动跳过发起人节点。
+
+### 动态表单
+
+- **JSON 表单设计**：支持 `input`、`textarea`、`number`、`select`、`date`、`radio`、`checkbox` 等组件描述。
+- **节点级挂载**：支持幂等绑定与多节点差异化表单配置。
+- **历史回显与变量贯通**：前端 `FormRender` 动态渲染；任务办理时历史字段置灰只读、新节点字段追加，并与流程变量全链路打通。
+
+## 技术栈
+
+| 层级 | 技术选型 |
+|---|---|
+| 后端 | Go 1.26、Gin、GORM、`golang-jwt`、Viper、Redis、MariaDB / MySQL |
+| 工作流引擎 | 自研 BPMN 解析与执行引擎，`expr-lang/expr` 表达式求值 |
+| 接口文档 | Swagger（`swag` 注解生成） |
+| 辅助组件 | `base64Captcha`（验证码）、`excelize`（Excel 读写） |
+| 前端 | Vue 3、TypeScript、Element Plus、Pinia、Vue Router、Vite |
+| 测试 | Go 标准库测试（`miniredis`、`go-sqlmock`）、Vitest、`@vue/test-utils` |
+| 容器环境 | `docker-compose`（MariaDB 10.11 + Redis 7） |
+
+## 目录结构
+
+```text
+.
+├── cmd/server/main.go          服务入口与路由注册
+├── config/
+│   └── config.example.yaml     配置模板（config.yaml 已忽略，不入库）
+├── internal/
+│   ├── bpmn/                   BPMN 引擎：解析、查询、审批人分配、表达式
+│   ├── handler/                HTTP 接口层
+│   ├── service/                业务编排层
+│   ├── repository/             数据访问层
+│   ├── model/                  数据模型（Sys* RBAC / Wf* 工作流）
+│   ├── middleware/             JWT 鉴权、权限校验、异常恢复
+│   └── captcha/ redis/ config/ database/
+├── pkg/
+│   ├── excel/                  Excel 导入导出
+│   ├── response/               统一响应封装
+│   └── utils/                  工具函数与类型转换
+├── docs/                       Swagger 产物与分阶段测试报告
+├── sql/                        初始化脚本（RBAC 种子数据、表单菜单）
+├── smart-supply-chain-ui/      Vue 3 前端工程
+└── docker-compose.yml          MariaDB + Redis 开发环境
+```
+
+## 快速开始
+
+### 环境准备
+
+- Go 1.26+
+- Node.js 20.19+ / 22.12+
+- Docker（或本地已部署的 MariaDB / MySQL 与 Redis 7）
+
+### 1. 启动依赖服务
+
+```bash
+docker-compose up -d
+```
+
+默认启动 MariaDB（宿主机 `3307` → 容器 `3306`，库名 `smart_supply_chain`）与 Redis（`6379`，密码 `root123`）。端口错开 `3306` 是为了避免与本机已有 MySQL 冲突。
+
+### 2. 生成本地配置
+
+```bash
+cp config/config.example.yaml config/config.yaml
+```
+
+`config/config.yaml` 已加入 `.gitignore`。结合上述容器环境，请重点检查以下配置项：
+
+- `database.port`：设为 `3307`
+- `database.password` / `redis.password`：设为 `root123`
+- `token.secret`：替换为高强度随机串（切勿沿用模板默认值）
+
+### 3. 初始化表结构
+
+```bash
+go run cmd/server/main.go
+```
+
+启动后会通过 GORM `AutoMigrate` 自动建表；观察到端口 `8080` 监听后即可先按 `Ctrl+C` 退出。
+
+### 4. 导入种子数据
+
+```bash
+mysql -h 127.0.0.1 -P 3307 -u root -proot123 smart_supply_chain < sql/day4_dev_seed.sql
+mysql -h 127.0.0.1 -P 3307 -u root -proot123 smart_supply_chain < sql/day12_form_menu.sql
+```
+
+脚本支持幂等重入：`day4_dev_seed.sql` 初始化管理员、角色与菜单树，`day12_form_menu.sql` 补充动态表单菜单。
+
+### 5. 启动后端服务
+
+```bash
+go run cmd/server/main.go
+```
+
+- 服务地址：`http://localhost:8080`
+- 健康检查：`GET /health`
+- Swagger 文档：`http://localhost:8080/swagger/index.html`
+
+### 6. 启动前端工程
+
+```bash
+cd smart-supply-chain-ui
+npm install
+npm run dev
+```
+
+Vite 已配置将 `/dev-api` 代理至 `http://localhost:8080`，本地开发无需额外处理跨域。
+
+### 7. 登录验证
+
+- 默认账号：`admin` / `admin123`（建议仅限本地联调使用，上线前及时修改）
+- 如需跳过算术验证码，可设置 `config.captcha.enabled=false`（关闭后登录不再校验 `code`）。
+
+## 接口约定
+
+- 除 `/health`、`/captchaImage`、`/login`、`/swagger/*` 外，其余接口均需携带 `Authorization: Bearer {token}`。
+- Token 有效期 30 分钟，服务端同步维护 Redis 会话以支持强制下线。
+- **统一 HTTP 200 响应**：业务状态以响应体 `code` 为准（`200` 表示成功）。
+- **错误收敛**：内部异常对外返回「系统繁忙，请稍后再试」，完整堆栈仅记录在服务端日志。
+
+主要路由分组：
+
+| 路由前缀 | 用途 |
+| --- | --- |
+| `/login`、`/getInfo`、`/getRouters` | 登录认证、用户信息、动态路由 |
+| `/system/user`、`dept`、`role`、`menu`、`post` | 系统管理（完整前缀为 `/system/*`） |
+| `/flowable/definition/*` | 流程定义 |
+| `/flowable/instance/*` | 流程实例 |
+| `/flowable/task/*` | 流程任务 |
+| `/flowable/form/*` | 动态表单 |
+
+## 测试
+
+```bash
+# 后端单元测试
+go test ./...
+
+# 前端单元测试
+cd smart-supply-chain-ui && npm test
+```
+
+后端包含 33 个测试文件，覆盖 BPMN 解析、表达式求值、审批人分配、流转边界、Handler 与鉴权；`docs/` 下归档了分阶段测试报告与问题复盘。
+
+## 开发约定
+
+- 注释使用中文，代码标识符统一使用英文。
+- 业务错误使用导出哨兵值（`var ErrXxx = errors.New(...)`），Handler 层通过 `errors.Is` 判定；系统异常统一兜底。
+- 类型转换统一复用 `pkg/utils/conv`。
+- 登录态由中间件注入 `Context`，Service 层通过 `getLoginUser(c)` 获取。
+- 变更接口注解后执行 `swag init -g cmd/server/main.go` 重新生成文档。
+
+## License
+
+[Apache License 2.0](LICENSE)
