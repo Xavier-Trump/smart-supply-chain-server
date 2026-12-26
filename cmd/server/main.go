@@ -77,6 +77,8 @@ func main() {
 		&model.SysListener{},
 		&model.SysLogininfor{},
 		&model.SysOperLog{},
+		// 定时任务和执行日志（第五阶段 Day 19）
+		&model.SysJob{}, &model.SysJobLog{},
 	); err != nil {
 		log.Fatalf("数据库迁移失败: %v", err)
 	}
@@ -154,6 +156,13 @@ func main() {
 	logHandler := handler.NewLogHandler(logSvc)
 	onlineSvc := service.NewOnlineService(redis.Client, deptRepo)
 	onlineHandler := handler.NewOnlineHandler(onlineSvc)
+	serverHandler := handler.NewServerHandler(service.NewServerService())
+	cacheHandler := handler.NewCacheHandler(service.NewCacheService(redis.Client))
+	jobSvc := service.NewJobService(repository.NewJobRepo(database.DB), map[string]func() error{
+		"refreshDictCache":   dictSvc.RefreshDictCache,
+		"refreshConfigCache": configSvc.RefreshConfigCache,
+	})
+	jobHandler := handler.NewJobHandler(jobSvc)
 	// 个人中心（第四阶段 Day 13.7）
 	profileRepo := repository.NewProfileRepo(database.DB)
 	profileSvc := service.NewProfileService(profileRepo)
@@ -305,6 +314,28 @@ func main() {
 	auth.DELETE("/monitor/operlog/:operIds", middleware.RequirePermission("monitor:operlog:remove"), logHandler.OperRemove)
 	auth.GET("/monitor/online/list", middleware.RequirePermission("monitor:online:list"), onlineHandler.List)
 	auth.DELETE("/monitor/online/:tokenId", middleware.RequirePermission("monitor:online:forceLogout"), onlineHandler.ForceLogout)
+	auth.GET("/monitor/server", middleware.RequirePermission("monitor:server:list"), serverHandler.GetInfo)
+	auth.GET("/monitor/cache/getNames", middleware.RequirePermission("monitor:cache:list"), cacheHandler.Names)
+	auth.GET("/monitor/cache/getKeys", middleware.RequirePermission("monitor:cache:list"), cacheHandler.Keys)
+	auth.GET("/monitor/cache/getValue", middleware.RequirePermission("monitor:cache:list"), cacheHandler.Value)
+	auth.DELETE("/monitor/cache/clearCacheKey", middleware.RequirePermission("monitor:cache:remove"), cacheHandler.ClearKey)
+	auth.DELETE("/monitor/cache/clearCacheName", middleware.RequirePermission("monitor:cache:remove"), cacheHandler.ClearName)
+	auth.DELETE("/monitor/cache/clearCacheAll", middleware.RequirePermission("monitor:cache:remove"), cacheHandler.ClearAll)
+
+	// 定时任务与执行日志
+	auth.GET("/monitor/job/list", middleware.RequirePermission("monitor:job:list"), jobHandler.List)
+	auth.GET("/monitor/job/:jobId", middleware.RequirePermission("monitor:job:query"), jobHandler.GetInfo)
+	auth.POST("/monitor/job", middleware.RequirePermission("monitor:job:add"), jobHandler.Add)
+	auth.PUT("/monitor/job", middleware.RequirePermission("monitor:job:edit"), jobHandler.Edit)
+	auth.PUT("/monitor/job/changeStatus", middleware.RequirePermission("monitor:job:changeStatus"), jobHandler.ChangeStatus)
+	auth.PUT("/monitor/job/run", middleware.RequirePermission("monitor:job:changeStatus"), jobHandler.Run)
+	auth.DELETE("/monitor/job/:jobIds", middleware.RequirePermission("monitor:job:remove"), jobHandler.Remove)
+	auth.POST("/monitor/job/export", middleware.RequirePermission("monitor:job:export"), jobHandler.Export)
+	auth.GET("/monitor/jobLog/list", middleware.RequirePermission("monitor:job:list"), jobHandler.LogList)
+	auth.GET("/monitor/jobLog/:jobLogId", middleware.RequirePermission("monitor:job:query"), jobHandler.LogInfo)
+	auth.DELETE("/monitor/jobLog/clean", middleware.RequirePermission("monitor:job:remove"), jobHandler.LogClean)
+	auth.DELETE("/monitor/jobLog/:jobLogIds", middleware.RequirePermission("monitor:job:remove"), jobHandler.LogRemove)
+	auth.POST("/monitor/jobLog/export", middleware.RequirePermission("monitor:job:export"), jobHandler.LogExport)
 
 	// 工作流引擎路由（第二阶段 Day 5-6）
 	// 流程定义管理 —— 固定路径必须在 :id 通配路由之前注册
@@ -361,5 +392,9 @@ func main() {
 	auth.POST("/flowable/form/addDeployForm", middleware.RequirePermission("flowable:form:add"), deployFormHandler.AddDeployForm)
 
 	// 启动服务
+	if err := jobSvc.Start(); err != nil {
+		log.Fatalf("恢复定时任务失败: %v", err)
+	}
+	defer jobSvc.Stop()
 	r.Run(fmt.Sprintf(":%d", config.Cfg.Server.Port))
 }

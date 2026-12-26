@@ -1,5 +1,5 @@
 import type { ApiResponse, PageResponse } from '../types/api'
-import type { LoginLog, OnlineUser, OperationLog } from '../types/monitor'
+import type { LoginLog, OnlineUser, OperationLog, ServerInfo } from '../types/monitor'
 import { apiRequest } from '../utils/request'
 
 /** 登录日志和操作日志使用相同的分页、删除和导出接口约定 */
@@ -34,4 +34,9 @@ export function listOnlineUsers(params: Record<string, unknown>) {
 
 export function forceLogout(tokenId: string) {
   return apiRequest<ApiResponse<null>>({ method: 'delete', url: `/monitor/online/${encodeURIComponent(tokenId)}` })
+}
+
+/** 获取当前服务器 CPU、内存、磁盘与 Go 运行时快照 */
+export function getServerInfo() {
+  return apiRequest<ApiResponse<ServerInfo>>({ method: 'get', url: '/monitor/server' })
 }

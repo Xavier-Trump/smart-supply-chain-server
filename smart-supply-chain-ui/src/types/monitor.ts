@@ -42,3 +42,43 @@ export interface OnlineUser {
   os: string
   loginTime: number | string
 }
+
+/** 服务器 CPU 快照，usage 为 0–100 的百分比 */
+export interface ServerCpuInfo {
+  cores: number
+  usage: number
+}
+
+/** 服务器内存快照，容量单位为字节，usage 为 0–100 的百分比 */
+export interface ServerMemoryInfo {
+  total: number
+  used: number
+  usage: number
+}
+
+/** 磁盘挂载点快照，容量单位为字节，usage 为 0–100 的百分比 */
+export interface ServerDiskInfo {
+  path: string
+  fsType: string
+  total: number
+  used: number
+  usage: number
+}
+
+/** Go 运行时快照，heapAlloc 单位为字节，uptime 单位为秒 */
+export interface ServerRuntimeInfo {
+  version: string
+  os: string
+  arch: string
+  goroutines: number
+  heapAlloc: number
+  uptime: number
+}
+
+/** GET /monitor/server 返回的服务器监控快照 */
+export interface ServerInfo {
+  cpu: ServerCpuInfo
+  memory: ServerMemoryInfo
+  disks: ServerDiskInfo[]
+  runtime: ServerRuntimeInfo
+}

@@ -86,6 +86,9 @@ var operationTitles = map[string]string{
 	"monitor/logininfor":  "登录日志",
 	"monitor/operlog":     "操作日志",
 	"monitor/online":      "在线用户",
+	"monitor/cache":       "缓存管理",
+	"monitor/job":         "定时任务",
+	"monitor/jobLog":      "任务日志",
 	"flowable/definition": "流程定义",
 	"flowable/instance":   "流程实例",
 	"flowable/task":       "流程任务",
@@ -116,7 +119,7 @@ func operationType(method, route string) int {
 	switch {
 	case route == "/logout":
 		return 0 // 主动退出，与管理员强退区分
-	case strings.HasSuffix(route, "/clean"), strings.HasSuffix(route, "/refreshCache"):
+	case strings.HasSuffix(route, "/clean"), strings.HasSuffix(route, "/refreshCache"), strings.HasPrefix(route, "/monitor/cache/clearCache"):
 		return 9 // 清空数据
 	case strings.HasPrefix(route, "/monitor/online/"):
 		return 7 // 强退

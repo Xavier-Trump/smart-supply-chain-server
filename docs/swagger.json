@@ -1751,6 +1751,847 @@
                 }
             }
         },
+        "/monitor/cache/clearCacheAll": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "仅清理受管缓存前缀，不影响登录会话等其他 Redis 键",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "缓存监控"
+                ],
+                "summary": "清除全部缓存",
+                "responses": {
+                    "200": {
+                        "description": "清除成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/monitor/cache/clearCacheKey": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "仅支持受管缓存键，重复清除仍视为成功",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "缓存监控"
+                ],
+                "summary": "清除指定缓存键",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "完整缓存键名",
+                        "name": "cacheKey",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "清除成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/monitor/cache/clearCacheName": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "按受管缓存前缀分批清理，重复清除仍视为成功",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "缓存监控"
+                ],
+                "summary": "清除缓存名称",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "缓存前缀",
+                        "name": "cacheName",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "清除成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/monitor/cache/getKeys": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "仅支持受管缓存前缀，返回按字典序排列的完整键名",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "缓存监控"
+                ],
+                "summary": "获取缓存键名",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "缓存前缀",
+                        "name": "cacheName",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "查询成功",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "string"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/monitor/cache/getNames": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "返回系统允许管理的缓存前缀及说明",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "缓存监控"
+                ],
+                "summary": "获取缓存名称",
+                "responses": {
+                    "200": {
+                        "description": "查询成功",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/service.CacheName"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/monitor/cache/getValue": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "仅支持受管缓存键，键不存在时返回空字符串",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "缓存监控"
+                ],
+                "summary": "获取缓存内容",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "缓存前缀",
+                        "name": "cacheName",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "完整缓存键名",
+                        "name": "cacheKey",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "查询成功",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/service.CacheValue"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/monitor/job": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "定时任务"
+                ],
+                "summary": "修改定时任务",
+                "parameters": [
+                    {
+                        "description": "定时任务信息，保留原启停状态",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handler.jobBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "操作成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "定时任务"
+                ],
+                "summary": "新增定时任务",
+                "parameters": [
+                    {
+                        "description": "定时任务信息，新增后默认暂停",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handler.jobBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "操作成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/monitor/job/changeStatus": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "定时任务"
+                ],
+                "summary": "修改定时任务状态",
+                "parameters": [
+                    {
+                        "description": "任务编号和状态",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handler.jobStatusBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "操作成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/monitor/job/export": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                ],
+                "tags": [
+                    "定时任务"
+                ],
+                "summary": "导出定时任务",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "任务名称",
+                        "name": "jobName",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "任务组名",
+                        "name": "jobGroup",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "任务状态 0正常 1暂停",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "调用目标字符串",
+                        "name": "invokeTarget",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "开始时间",
+                        "name": "params[beginTime]",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "结束时间",
+                        "name": "params[endTime]",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "定时任务.xlsx",
+                        "schema": {
+                            "type": "file"
+                        }
+                    }
+                }
+            }
+        },
+        "/monitor/job/list": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "定时任务"
+                ],
+                "summary": "分页查询定时任务",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "任务名称",
+                        "name": "jobName",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "任务组名",
+                        "name": "jobGroup",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "任务状态 0正常 1暂停",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "调用目标字符串",
+                        "name": "invokeTarget",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "开始时间",
+                        "name": "params[beginTime]",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "结束时间",
+                        "name": "params[endTime]",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 1,
+                        "description": "页码",
+                        "name": "pageNum",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 10,
+                        "description": "每页条数",
+                        "name": "pageSize",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "查询成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.PageResult"
+                        }
+                    }
+                }
+            }
+        },
+        "/monitor/job/run": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "定时任务"
+                ],
+                "summary": "立即运行定时任务",
+                "parameters": [
+                    {
+                        "description": "任务编号",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handler.jobRunBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "操作成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/monitor/job/{jobIds}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "定时任务"
+                ],
+                "summary": "删除定时任务",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "任务编号，多个用逗号分隔",
+                        "name": "jobIds",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "操作成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/monitor/job/{jobId}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "定时任务"
+                ],
+                "summary": "查询定时任务详情",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "任务编号",
+                        "name": "jobId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "查询成功",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.SysJob"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/monitor/jobLog/clean": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "定时任务日志"
+                ],
+                "summary": "清空定时任务日志",
+                "responses": {
+                    "200": {
+                        "description": "操作成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/monitor/jobLog/export": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                ],
+                "tags": [
+                    "定时任务日志"
+                ],
+                "summary": "导出定时任务日志",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "任务名称",
+                        "name": "jobName",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "任务组名",
+                        "name": "jobGroup",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "执行状态 0正常 1失败",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "调用目标字符串",
+                        "name": "invokeTarget",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "开始时间",
+                        "name": "params[beginTime]",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "结束时间",
+                        "name": "params[endTime]",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "定时任务调度日志.xlsx",
+                        "schema": {
+                            "type": "file"
+                        }
+                    }
+                }
+            }
+        },
+        "/monitor/jobLog/list": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "定时任务日志"
+                ],
+                "summary": "分页查询定时任务日志",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "任务名称",
+                        "name": "jobName",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "任务组名",
+                        "name": "jobGroup",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "执行状态 0正常 1失败",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "调用目标字符串",
+                        "name": "invokeTarget",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "开始时间",
+                        "name": "params[beginTime]",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "结束时间",
+                        "name": "params[endTime]",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 1,
+                        "description": "页码",
+                        "name": "pageNum",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 10,
+                        "description": "每页条数",
+                        "name": "pageSize",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "查询成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.PageResult"
+                        }
+                    }
+                }
+            }
+        },
+        "/monitor/jobLog/{jobLogIds}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "定时任务日志"
+                ],
+                "summary": "删除定时任务日志",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "日志编号，多个用逗号分隔",
+                        "name": "jobLogIds",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "操作成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/monitor/jobLog/{jobLogId}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "定时任务日志"
+                ],
+                "summary": "查询定时任务日志详情",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "日志编号",
+                        "name": "jobLogId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "查询成功",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.SysJobLog"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/monitor/logininfor/clean": {
             "delete": {
                 "security": [
@@ -2305,6 +3146,43 @@
                         "description": "删除成功",
                         "schema": {
                             "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/monitor/server": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "获取 CPU、内存、磁盘使用率和 Go 运行信息，容量单位为字节，时长单位为秒",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "服务器监控"
+                ],
+                "summary": "获取服务器监控信息",
+                "responses": {
+                    "200": {
+                        "description": "查询成功",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.ServerInfo"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -4257,6 +5135,51 @@
         }
     },
     "definitions": {
+        "handler.jobBody": {
+            "type": "object",
+            "properties": {
+                "concurrent": {
+                    "type": "string"
+                },
+                "cronExpression": {
+                    "type": "string"
+                },
+                "invokeTarget": {
+                    "type": "string"
+                },
+                "jobGroup": {
+                    "type": "string"
+                },
+                "jobId": {
+                    "type": "integer"
+                },
+                "jobName": {
+                    "type": "string"
+                },
+                "remark": {
+                    "type": "string"
+                }
+            }
+        },
+        "handler.jobRunBody": {
+            "type": "object",
+            "properties": {
+                "jobId": {
+                    "type": "integer"
+                }
+            }
+        },
+        "handler.jobStatusBody": {
+            "type": "object",
+            "properties": {
+                "jobId": {
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
         "model.CreateConfigBody": {
             "type": "object",
             "required": [
@@ -4600,6 +5523,94 @@
                 }
             }
         },
+        "model.ServerCPU": {
+            "type": "object",
+            "properties": {
+                "cores": {
+                    "type": "integer"
+                },
+                "usage": {
+                    "type": "number"
+                }
+            }
+        },
+        "model.ServerDisk": {
+            "type": "object",
+            "properties": {
+                "fsType": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "total": {
+                    "type": "integer"
+                },
+                "usage": {
+                    "type": "number"
+                },
+                "used": {
+                    "type": "integer"
+                }
+            }
+        },
+        "model.ServerInfo": {
+            "type": "object",
+            "properties": {
+                "cpu": {
+                    "$ref": "#/definitions/model.ServerCPU"
+                },
+                "disks": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.ServerDisk"
+                    }
+                },
+                "memory": {
+                    "$ref": "#/definitions/model.ServerMemory"
+                },
+                "runtime": {
+                    "$ref": "#/definitions/model.ServerRuntime"
+                }
+            }
+        },
+        "model.ServerMemory": {
+            "type": "object",
+            "properties": {
+                "total": {
+                    "type": "integer"
+                },
+                "usage": {
+                    "type": "number"
+                },
+                "used": {
+                    "type": "integer"
+                }
+            }
+        },
+        "model.ServerRuntime": {
+            "type": "object",
+            "properties": {
+                "arch": {
+                    "type": "string"
+                },
+                "goroutines": {
+                    "type": "integer"
+                },
+                "heapAlloc": {
+                    "type": "integer"
+                },
+                "os": {
+                    "type": "string"
+                },
+                "uptime": {
+                    "type": "integer"
+                },
+                "version": {
+                    "type": "string"
+                }
+            }
+        },
         "model.SysExpression": {
             "type": "object",
             "properties": {
@@ -4631,6 +5642,108 @@
                     "type": "integer"
                 },
                 "updateTime": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.SysJob": {
+            "type": "object",
+            "properties": {
+                "concurrent": {
+                    "description": "是否并发执行",
+                    "type": "string"
+                },
+                "createBy": {
+                    "description": "创建者",
+                    "type": "string"
+                },
+                "createTime": {
+                    "description": "创建时间",
+                    "type": "string"
+                },
+                "cronExpression": {
+                    "description": "Cron 执行表达式",
+                    "type": "string"
+                },
+                "invokeTarget": {
+                    "description": "调用目标字符串",
+                    "type": "string"
+                },
+                "jobGroup": {
+                    "description": "任务组名",
+                    "type": "string"
+                },
+                "jobId": {
+                    "description": "任务ID",
+                    "type": "integer"
+                },
+                "jobName": {
+                    "description": "任务名称",
+                    "type": "string"
+                },
+                "nextValidTime": {
+                    "description": "下次执行时间，仅用于接口序列化",
+                    "type": "string"
+                },
+                "remark": {
+                    "description": "备注",
+                    "type": "string"
+                },
+                "status": {
+                    "description": "任务状态",
+                    "type": "string"
+                },
+                "updateBy": {
+                    "description": "更新者",
+                    "type": "string"
+                },
+                "updateTime": {
+                    "description": "更新时间",
+                    "type": "string"
+                }
+            }
+        },
+        "model.SysJobLog": {
+            "type": "object",
+            "properties": {
+                "createTime": {
+                    "description": "创建时间",
+                    "type": "string"
+                },
+                "duration": {
+                    "description": "执行耗时，单位毫秒",
+                    "type": "integer"
+                },
+                "exceptionInfo": {
+                    "description": "异常信息",
+                    "type": "string"
+                },
+                "invokeTarget": {
+                    "description": "调用目标字符串",
+                    "type": "string"
+                },
+                "jobGroup": {
+                    "description": "任务组名",
+                    "type": "string"
+                },
+                "jobId": {
+                    "description": "任务ID",
+                    "type": "integer"
+                },
+                "jobLogId": {
+                    "description": "日志ID",
+                    "type": "integer"
+                },
+                "jobMessage": {
+                    "description": "日志信息",
+                    "type": "string"
+                },
+                "jobName": {
+                    "description": "任务名称",
+                    "type": "string"
+                },
+                "status": {
+                    "description": "执行状态",
                     "type": "string"
                 }
             }
@@ -4886,6 +5999,31 @@
                 },
                 "data": {},
                 "msg": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.CacheName": {
+            "type": "object",
+            "properties": {
+                "cacheName": {
+                    "type": "string"
+                },
+                "remark": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.CacheValue": {
+            "type": "object",
+            "properties": {
+                "cacheKey": {
+                    "type": "string"
+                },
+                "cacheName": {
+                    "type": "string"
+                },
+                "cacheValue": {
                     "type": "string"
                 }
             }

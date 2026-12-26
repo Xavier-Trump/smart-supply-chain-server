@@ -1,4 +1,4 @@
-# 智慧供应链管理系统（流程管理基座）
+# <img src="smart-supply-chain-ui/public/dog.svg" width="40" height="40" alt="Trump X. 金毛墨镜 Logo"> 智慧供应链管理系统（流程管理基座）
 
 > 基于 Go 的流程驱动型企业管理后台，集成了 **RBAC 权限体系**、**自研 BPMN 工作流引擎** 与 **动态表单**。业务通过「配置流程 + 挂载表单」的方式动态编排，而非硬编码。
 >
@@ -27,6 +27,9 @@
 
 - **登录与操作日志**：查询、筛选、导出和清理记录，支持解锁账号。操作审计记录路由模板和业务结果摘要。
 - **在线用户**：按用户名或登录地址筛选，按会话强制下线。
+- **服务器监控**：查看 CPU、物理内存、可读磁盘分区和 Go 进程的运行信息。打开页面或手动刷新时采集一次。
+- **缓存管理**：按类型查找键、查看值和清理缓存。清理范围仅含字典（`sys_dict:`）和参数（`sys_config:`），保留登录会话、验证码及密码重试计数。
+- **定时任务**：支持创建、修改、启停、立即执行和删除，可查询及导出任务和执行日志。
 
 ### 自研 BPMN 工作流引擎（`internal/bpmn`）
 
@@ -53,7 +56,7 @@
 | 后端 | Go 1.26、Gin、GORM、`golang-jwt`、Viper、Redis、MariaDB / MySQL |
 | 工作流引擎 | 自研 BPMN 解析与执行引擎，`expr-lang/expr` 表达式求值 |
 | 接口文档 | Swagger（`swag` 注解生成） |
-| 辅助组件 | `base64Captcha`（验证码）、`excelize`（Excel 读写） |
+| 辅助组件 | `base64Captcha`（验证码）、`excelize`（Excel 读写）、`gopsutil`（主机资源采集）、`robfig/cron`（定时任务） |
 | 前端 | Vue 3、TypeScript、Element Plus、Pinia、Vue Router、Vue Flow、ECharts、Vite |
 | 测试 | Go 标准库测试（`miniredis`、`go-sqlmock`）、Vitest、`@vue/test-utils` |
 | 容器环境 | `docker-compose`（MariaDB 10.11 + Redis 7） |
@@ -149,6 +152,12 @@ Day 18 在系统管理菜单下补充用户导入、用户导出和角色导出�
 mysql -h 127.0.0.1 -P 3307 -u root -p smart_supply_chain < sql/day18_excel_menu.sql
 ```
 
+Day 19 在 Day 13 的「系统监控」下增加服务器监控、缓存管理、定时任务和任务日志。启动新版后端会创建 `sys_job` 和 `sys_job_log` 表。已有环境按以下命令补充菜单和按钮权限。
+
+```bash
+mysql -h 127.0.0.1 -P 3307 -u root -p smart_supply_chain < sql/day19_monitor_menu.sql
+```
+
 脚本默认把新增菜单授权给超级管理员角色。已登录的用户需退出后重新登录以加载菜单和权限。普通角色发起时还需要流程定义列表、表单查询和任务查询权限，办理时需要表单查询、任务查询及任务办理权限。详情页读取实例、流程图和流转记录分别需要实例查询、流程定义查询和任务列表权限。
 
 ### 5. 启动后端服务
@@ -177,6 +186,12 @@ Vite 已配置将 `/dev-api` 代理至 `http://localhost:8080`，本地开发无
 
 - 默认账号：`admin` / `admin123`（建议仅限本地联调使用，上线前及时修改）
 - 如需跳过算术验证码，可设置 `config.captcha.enabled=false`（关闭后登录不再校验 `code`）。
+
+### 8. 配置定时任务
+
+在「系统监控 → 定时任务」选择刷新字典缓存或刷新参数缓存。任务创建后处于暂停状态，可先用“立即执行”验证，在「任务日志」确认结果后再启用。停用并发时，前一次执行未结束会跳过本次定时触发。
+
+使用服务所在时区和六段 Cron 表达式（秒、分、时、日、月、周）。周日为 0，周六为 6。例如 `0 0 2 * * ?` 表示每天凌晨两点执行。调度器随单个 Go 服务进程运行，启动时恢复启用的任务，停机期间错过的触发点跳过。多实例同时连接同一库时各实例都会调度相同的任务。
 
 ## 接口约定
 
@@ -223,3 +238,7 @@ cd smart-supply-chain-ui && npm test
 ## License
 
 [Apache License 2.0](LICENSE)
+
+金毛墨镜 Logo © Trump X. 保留所有权利。该个人品牌图形单独授权本项目使用，项目的 Apache 2.0 许可证不适用于该图形。
+
+The golden retriever in sunglasses logo © Trump X. All Rights Reserved. The logo is licensed separately for use in this project and is excluded from the Apache 2.0 license.

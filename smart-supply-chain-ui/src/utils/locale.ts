@@ -36,6 +36,10 @@ const systemLabelTranslations: Record<string, string> = {
   个人中心: 'Profile',
   系统管理: 'System Management',
   系统监控: 'System Monitoring',
+  服务器监控: 'Server Monitoring',
+  缓存管理: 'Cache Management',
+  定时任务: 'Scheduled Jobs',
+  任务日志: 'Job Logs',
   用户管理: 'User Management',
   角色管理: 'Role Management',
   菜单管理: 'Menu Management',
@@ -84,6 +88,7 @@ watch(locale, (value) => {
   }
   if (typeof document !== 'undefined') {
     document.documentElement.lang = value
+    document.title = messages['login.title'][value]
   }
 }, { immediate: true })
 

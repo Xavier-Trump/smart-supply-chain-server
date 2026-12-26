@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onErrorCaptured, ref } from 'vue'
+import { computed, onErrorCaptured, ref } from 'vue'
 import { Fold, Expand, HomeFilled, SwitchButton, User } from '@element-plus/icons-vue'
 import { useRoute, useRouter } from 'vue-router'
 import { avatarUrl } from '../api/profile'
@@ -7,18 +7,13 @@ import SidebarMenu from '../components/SidebarMenu.vue'
 import { useUserStore } from '../stores/user'
 import { locale, localeToggleLabel, localeToggleTitle, t, toggleLocale, translateSystemLabel } from '../utils/locale'
 import { BusinessError } from '../utils/request'
+import { useCompactLayout } from '../utils/screen'
 
 // 窄屏使用菜单自身的折叠模式，保留子菜单弹出导航
-const narrowScreen = window.matchMedia('(max-width: 720px)')
-const compact = ref(narrowScreen.matches)
+const compact = useCompactLayout()
 const collapsed = ref(false)
 const isCollapsed = computed(() => compact.value || collapsed.value)
-const sidebarWidth = computed(() => locale.value === 'en' ? '260px' : '224px')
-function updateScreen(event: MediaQueryListEvent) {
-  compact.value = event.matches
-}
-narrowScreen.addEventListener('change', updateScreen)
-onBeforeUnmount(() => narrowScreen.removeEventListener('change', updateScreen))
+const sidebarWidth = computed(() => locale.value === 'en' ? '280px' : '224px')
 
 const route = useRoute()
 const router = useRouter()
@@ -40,8 +35,13 @@ function navigate(path: string) {
 <template>
   <el-container class="application-shell">
     <el-aside class="sidebar" :width="isCollapsed ? '64px' : sidebarWidth">
-      <div class="brand">
-        <span class="brand-mark">SC</span>
+      <div class="brand" :class="{ 'brand--collapsed': isCollapsed }" :title="t('brand.name')">
+        <img
+          class="brand-logo"
+          src="/dog.svg"
+          :alt="isCollapsed ? t('brand.name') : ''"
+          draggable="false"
+        />
         <span v-show="!isCollapsed" class="brand-name">{{ t('brand.name') }}</span>
       </div>
       <el-menu class="menu" :default-active="activePath" :collapse="isCollapsed" :collapse-transition="false" @select="navigate">
@@ -88,9 +88,10 @@ function navigate(path: string) {
 <style scoped>
 .application-shell { min-height: 100vh; background: #f4f7f8; }
 .sidebar { background: #163536; overflow: hidden; transition: width .2s; }
-.brand { height: 60px; display: flex; align-items: center; gap: 10px; padding: 0 18px; color: #fff; white-space: nowrap; }
-.brand-mark { width: 28px; height: 28px; display: grid; place-items: center; background: #e47f32; color: #182d2d; font-size: 12px; font-weight: 800; border-radius: 4px; }
-.brand-name { min-width: 0; overflow: hidden; font-weight: 700; font-size: 17px; text-overflow: ellipsis; }
+.brand { height: 60px; display: flex; align-items: center; gap: 12px; padding: 0 16px; color: #fff; white-space: nowrap; }
+.brand--collapsed { justify-content: center; gap: 0; padding: 0 12px; }
+.brand-logo { flex: 0 0 40px; width: 40px; height: 40px; display: block; object-fit: contain; }
+.brand-name { flex: 0 0 auto; font-weight: 700; font-size: 17px; line-height: 1.25; }
 .menu { border-right: 0; background: transparent; --el-menu-bg-color: transparent; --el-menu-text-color: #bdd1ce; --el-menu-hover-bg-color: #245052; --el-menu-active-color: #ffffff; }
 .header { height: 60px; display: flex; align-items: center; gap: 16px; padding: 0 24px; background: #fff; border-bottom: 1px solid #dce5e2; }
 .collapse-button { font-size: 20px; color: #284a49; }
@@ -101,6 +102,9 @@ function navigate(path: string) {
 .profile-trigger { display: flex; align-items: center; gap: 8px; border: 0; background: transparent; color: #415756; cursor: pointer; font: inherit; }
 .avatar { background: #f3c78b; color: #563510; font-weight: 700; }
 .content { padding: 20px 24px 32px; }
+@media (prefers-color-scheme: dark) {
+  .sidebar { background: #0e2526; }
+}
 @media (max-width: 720px) {
   .header { gap: 10px; padding: 0 14px; }
   .locale-toggle { min-width: 38px; padding: 0 8px; }

@@ -449,11 +449,10 @@ func (s *DictService) DeleteDictData(dictCodes []int64) error {
 }
 
 // RefreshDictCache 重置字典缓存，对标原项目 resetDictCache
-// 先扫描删除所有 sys_dict:* 键，再把全部启用数据按 dictType 分组预热
+// 先将启用数据按类型分组并序列化，准备完成后再替换缓存
 func (s *DictService) RefreshDictCache() error {
 	s.cacheMu.Lock()
 	defer s.cacheMu.Unlock()
-	s.clearDictCache()
 
 	list, err := s.dataRepo.ListAllEnabled()
 	if err != nil {
@@ -464,10 +463,15 @@ func (s *DictService) RefreshDictCache() error {
 	for _, data := range list {
 		grouped[data.DictType] = append(grouped[data.DictType], data)
 	}
+	values := make(map[string]string, len(grouped))
 	for dictType, items := range grouped {
-		s.setTypeCache(dictType, items)
+		raw, err := json.Marshal(items)
+		if err != nil {
+			return fmt.Errorf("序列化字典缓存失败: %w", err)
+		}
+		values[dictType] = string(raw)
 	}
-	return nil
+	return NewCacheService(s.client).replace(dictCachePrefix, values)
 }
 
 // getTypeCache 读取指定类型的字典缓存
@@ -539,29 +543,6 @@ func (s *DictService) refreshTypeCache(dictType string) {
 	if _, err := s.loadTypeCache(dictType); err != nil {
 		log.Printf("[ERROR] 刷新字典缓存 %s 时查询数据失败: %v", dictType, err)
 	}
-}
-
-// clearDictCache 用 SCAN 分批删除所有字典缓存键
-// 不用 KEYS 是为了避免大 key 空间下阻塞 Redis
-func (s *DictService) clearDictCache() {
-	if s.client == nil {
-		return
-	}
-
-	ctx := context.Background()
-	iter := s.client.Scan(ctx, 0, dictCachePrefix+"*", 100).Iterator()
-	keys := make([]string, 0, 100)
-	for iter.Next(ctx) {
-		keys = append(keys, iter.Val())
-		if len(keys) == cap(keys) {
-			s.deleteCacheKeys(ctx, keys)
-			keys = keys[:0]
-		}
-	}
-	if err := iter.Err(); err != nil {
-		log.Printf("[ERROR] 扫描字典缓存键失败: %v", err)
-	}
-	s.deleteCacheKeys(ctx, keys)
 }
 
 // deleteCacheKeys 批量删除缓存键，空列表直接返回

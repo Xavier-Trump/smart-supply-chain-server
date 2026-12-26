@@ -14,12 +14,14 @@ describe('界面语言', () => {
     const first = await import('./locale')
     expect(first.locale.value).toBe('zh-CN')
     expect(document.documentElement.lang).toBe('zh-CN')
+    expect(document.title).toBe('智慧供应链管理系统')
 
     first.toggleLocale()
     expect(first.locale.value).toBe('en')
     await vi.waitFor(() => {
       expect(localStorage.getItem(STORAGE_KEY)).toBe('en')
       expect(document.documentElement.lang).toBe('en')
+      expect(document.title).toBe('Smart Supply Chain Management System')
     })
 
     vi.resetModules()

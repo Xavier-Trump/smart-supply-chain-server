@@ -67,10 +67,12 @@ onMounted(async () => {
         >
           {{ localeToggleLabel }}
         </button>
-        <span class="brand-mark">SC</span>
-        <p class="eyebrow">{{ t('login.eyebrow') }}</p>
+        <div class="brand-lockup">
+          <img class="brand-logo" src="/dog.svg" alt="" draggable="false" />
+          <p class="eyebrow">{{ t('login.eyebrow') }}</p>
+        </div>
         <h1>{{ t('login.title') }}</h1>
-        <p>{{ t('login.description') }}</p>
+        <p class="login-description">{{ t('login.description') }}</p>
       </div>
       <el-form ref="formRef" class="login-form" :model="form" :rules="rules" @keyup.enter="submit">
         <h2>{{ t('login.heading') }}</h2>
@@ -97,14 +99,15 @@ onMounted(async () => {
 <style scoped>
 .login-page { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: #eaf0ee; }
 .login-panel { width: min(900px, 100%); min-height: 470px; display: grid; grid-template-columns: 1.1fr .9fr; overflow: hidden; background: #fff; border: 1px solid #cfdcd8; border-radius: 6px; box-shadow: 0 18px 45px rgba(31, 64, 62, .16); }
-.login-intro { position: relative; padding: 62px 56px; color: #fff; background: #1d4a49; }
+.login-intro { position: relative; padding: 56px; color: #fff; background: #1d4a49; }
 .locale-toggle { position: absolute; top: 24px; right: 24px; min-width: 42px; height: 30px; padding: 0 10px; border: 1px solid rgba(255, 255, 255, .42); border-radius: 4px; background: rgba(255, 255, 255, .08); color: #fff; cursor: pointer; font: inherit; font-size: 13px; font-weight: 600; }
 .locale-toggle:hover { border-color: rgba(255, 255, 255, .8); background: rgba(255, 255, 255, .16); }
 .locale-toggle:focus-visible { outline: 2px solid #f3b36e; outline-offset: 2px; }
-.brand-mark { width: 36px; height: 36px; display: grid; place-items: center; background: #e47f32; color: #1d3635; border-radius: 4px; font-weight: 800; }
-.eyebrow { margin: 54px 0 14px; font-size: 12px; color: #a8cac4; }
-h1 { margin: 0 0 14px; font-size: 32px; line-height: 1.3; }
-.login-intro > p:last-child { color: #c7dbd7; }
+.brand-lockup { display: flex; align-items: center; gap: 18px; margin-bottom: 32px; }
+.brand-logo { flex: 0 0 80px; width: 80px; height: 80px; display: block; object-fit: contain; }
+.eyebrow { margin: 0; font-size: 12px; font-weight: 600; line-height: 1.45; letter-spacing: .08em; color: #b9d8d3; }
+h1 { margin: 0 0 16px; font-size: clamp(30px, 3.1vw, 36px); line-height: 1.3; }
+.login-description { margin: 0; color: #c7dbd7; line-height: 1.7; }
 .login-form { align-self: center; padding: 48px; }
 h2 { margin: 0 0 32px; color: #213d3b; font-size: 24px; }
 .captcha-row { display: grid; grid-template-columns: 1fr 120px; gap: 10px; width: 100%; }
@@ -112,11 +115,19 @@ h2 { margin: 0 0 32px; color: #213d3b; font-size: 24px; }
 .captcha img { width: 100%; height: 100%; object-fit: contain; }
 .login-button { width: 100%; }
 @media (max-width: 720px) {
-  .login-panel { grid-template-columns: 1fr; }
-  .login-intro { min-height: 200px; padding: 32px; }
-  .locale-toggle { top: 18px; right: 18px; min-width: 38px; padding: 0 8px; }
-  .eyebrow { margin-top: 28px; }
+  .login-page { padding: 16px; }
+  .login-panel { grid-template-columns: 1fr; min-height: 0; }
+  .login-intro { min-height: 220px; padding: 64px 24px 28px; }
+  .locale-toggle { top: 16px; right: 16px; min-width: 38px; padding: 0 8px; }
+  .brand-lockup { gap: 14px; margin-bottom: 24px; }
+  .brand-logo { flex-basis: 64px; width: 64px; height: 64px; }
+  .eyebrow { font-size: 10px; letter-spacing: .06em; }
   h1 { font-size: 26px; }
-  .login-form { padding: 32px; }
+  .login-form { padding: 28px 24px 32px; }
+}
+@media (prefers-color-scheme: dark) {
+  .login-page { background: #0e2526; }
+  .login-intro { background: #163536; }
+  .login-panel { border-color: #345253; }
 }
 </style>

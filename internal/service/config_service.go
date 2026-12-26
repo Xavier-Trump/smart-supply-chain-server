@@ -227,23 +227,9 @@ func (s *ConfigService) RefreshConfigCache() error {
 	if err != nil {
 		return fmt.Errorf("加载参数配置失败: %w", err)
 	}
-	ctx := context.Background()
-	iter := s.client.Scan(ctx, 0, configCachePrefix+"*", 100).Iterator()
-	var keys []string
-	for iter.Next(ctx) {
-		keys = append(keys, iter.Val())
+	values := make(map[string]string, len(list))
+	for _, config := range list {
+		values[config.ConfigKey] = config.ConfigValue
 	}
-	if err := iter.Err(); err != nil {
-		return err
-	}
-	_, err = s.client.TxPipelined(ctx, func(pipe goredis.Pipeliner) error {
-		if len(keys) > 0 {
-			pipe.Del(ctx, keys...)
-		}
-		for _, config := range list {
-			pipe.Set(ctx, configCachePrefix+config.ConfigKey, config.ConfigValue, time.Hour)
-		}
-		return nil
-	})
-	return err
+	return NewCacheService(s.client).replace(configCachePrefix, values)
 }

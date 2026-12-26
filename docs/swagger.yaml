@@ -1,5 +1,34 @@
 basePath: /
 definitions:
+  handler.jobBody:
+    properties:
+      concurrent:
+        type: string
+      cronExpression:
+        type: string
+      invokeTarget:
+        type: string
+      jobGroup:
+        type: string
+      jobId:
+        type: integer
+      jobName:
+        type: string
+      remark:
+        type: string
+    type: object
+  handler.jobRunBody:
+    properties:
+      jobId:
+        type: integer
+    type: object
+  handler.jobStatusBody:
+    properties:
+      jobId:
+        type: integer
+      status:
+        type: string
+    type: object
   model.CreateConfigBody:
     properties:
       configKey:
@@ -244,6 +273,63 @@ definitions:
     - newPassword
     - oldPassword
     type: object
+  model.ServerCPU:
+    properties:
+      cores:
+        type: integer
+      usage:
+        type: number
+    type: object
+  model.ServerDisk:
+    properties:
+      fsType:
+        type: string
+      path:
+        type: string
+      total:
+        type: integer
+      usage:
+        type: number
+      used:
+        type: integer
+    type: object
+  model.ServerInfo:
+    properties:
+      cpu:
+        $ref: '#/definitions/model.ServerCPU'
+      disks:
+        items:
+          $ref: '#/definitions/model.ServerDisk'
+        type: array
+      memory:
+        $ref: '#/definitions/model.ServerMemory'
+      runtime:
+        $ref: '#/definitions/model.ServerRuntime'
+    type: object
+  model.ServerMemory:
+    properties:
+      total:
+        type: integer
+      usage:
+        type: number
+      used:
+        type: integer
+    type: object
+  model.ServerRuntime:
+    properties:
+      arch:
+        type: string
+      goroutines:
+        type: integer
+      heapAlloc:
+        type: integer
+      os:
+        type: string
+      uptime:
+        type: integer
+      version:
+        type: string
+    type: object
   model.SysExpression:
     properties:
       createBy:
@@ -265,6 +351,81 @@ definitions:
       updateBy:
         type: integer
       updateTime:
+        type: string
+    type: object
+  model.SysJob:
+    properties:
+      concurrent:
+        description: 是否并发执行
+        type: string
+      createBy:
+        description: 创建者
+        type: string
+      createTime:
+        description: 创建时间
+        type: string
+      cronExpression:
+        description: Cron 执行表达式
+        type: string
+      invokeTarget:
+        description: 调用目标字符串
+        type: string
+      jobGroup:
+        description: 任务组名
+        type: string
+      jobId:
+        description: 任务ID
+        type: integer
+      jobName:
+        description: 任务名称
+        type: string
+      nextValidTime:
+        description: 下次执行时间，仅用于接口序列化
+        type: string
+      remark:
+        description: 备注
+        type: string
+      status:
+        description: 任务状态
+        type: string
+      updateBy:
+        description: 更新者
+        type: string
+      updateTime:
+        description: 更新时间
+        type: string
+    type: object
+  model.SysJobLog:
+    properties:
+      createTime:
+        description: 创建时间
+        type: string
+      duration:
+        description: 执行耗时，单位毫秒
+        type: integer
+      exceptionInfo:
+        description: 异常信息
+        type: string
+      invokeTarget:
+        description: 调用目标字符串
+        type: string
+      jobGroup:
+        description: 任务组名
+        type: string
+      jobId:
+        description: 任务ID
+        type: integer
+      jobLogId:
+        description: 日志ID
+        type: integer
+      jobMessage:
+        description: 日志信息
+        type: string
+      jobName:
+        description: 任务名称
+        type: string
+      status:
+        description: 执行状态
         type: string
     type: object
   model.SysListener:
@@ -446,6 +607,22 @@ definitions:
         type: integer
       data: {}
       msg:
+        type: string
+    type: object
+  service.CacheName:
+    properties:
+      cacheName:
+        type: string
+      remark:
+        type: string
+    type: object
+  service.CacheValue:
+    properties:
+      cacheKey:
+        type: string
+      cacheName:
+        type: string
+      cacheValue:
         type: string
     type: object
 host: localhost:8080
@@ -1538,6 +1715,515 @@ paths:
       summary: 退出登录
       tags:
       - 认证
+  /monitor/cache/clearCacheAll:
+    delete:
+      description: 仅清理受管缓存前缀，不影响登录会话等其他 Redis 键
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 清除成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 清除全部缓存
+      tags:
+      - 缓存监控
+  /monitor/cache/clearCacheKey:
+    delete:
+      description: 仅支持受管缓存键，重复清除仍视为成功
+      parameters:
+      - description: 完整缓存键名
+        in: query
+        name: cacheKey
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 清除成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 清除指定缓存键
+      tags:
+      - 缓存监控
+  /monitor/cache/clearCacheName:
+    delete:
+      description: 按受管缓存前缀分批清理，重复清除仍视为成功
+      parameters:
+      - description: 缓存前缀
+        in: query
+        name: cacheName
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 清除成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 清除缓存名称
+      tags:
+      - 缓存监控
+  /monitor/cache/getKeys:
+    get:
+      description: 仅支持受管缓存前缀，返回按字典序排列的完整键名
+      parameters:
+      - description: 缓存前缀
+        in: query
+        name: cacheName
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  items:
+                    type: string
+                  type: array
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 获取缓存键名
+      tags:
+      - 缓存监控
+  /monitor/cache/getNames:
+    get:
+      description: 返回系统允许管理的缓存前缀及说明
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/service.CacheName'
+                  type: array
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 获取缓存名称
+      tags:
+      - 缓存监控
+  /monitor/cache/getValue:
+    get:
+      description: 仅支持受管缓存键，键不存在时返回空字符串
+      parameters:
+      - description: 缓存前缀
+        in: query
+        name: cacheName
+        required: true
+        type: string
+      - description: 完整缓存键名
+        in: query
+        name: cacheKey
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/service.CacheValue'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 获取缓存内容
+      tags:
+      - 缓存监控
+  /monitor/job:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 定时任务信息，新增后默认暂停
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/handler.jobBody'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 操作成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 新增定时任务
+      tags:
+      - 定时任务
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 定时任务信息，保留原启停状态
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/handler.jobBody'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 操作成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 修改定时任务
+      tags:
+      - 定时任务
+  /monitor/job/{jobId}:
+    get:
+      parameters:
+      - description: 任务编号
+        in: path
+        name: jobId
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.SysJob'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 查询定时任务详情
+      tags:
+      - 定时任务
+  /monitor/job/{jobIds}:
+    delete:
+      parameters:
+      - description: 任务编号，多个用逗号分隔
+        in: path
+        name: jobIds
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 操作成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 删除定时任务
+      tags:
+      - 定时任务
+  /monitor/job/changeStatus:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 任务编号和状态
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/handler.jobStatusBody'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 操作成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 修改定时任务状态
+      tags:
+      - 定时任务
+  /monitor/job/export:
+    post:
+      parameters:
+      - description: 任务名称
+        in: query
+        name: jobName
+        type: string
+      - description: 任务组名
+        in: query
+        name: jobGroup
+        type: string
+      - description: 任务状态 0正常 1暂停
+        in: query
+        name: status
+        type: string
+      - description: 调用目标字符串
+        in: query
+        name: invokeTarget
+        type: string
+      - description: 开始时间
+        in: query
+        name: params[beginTime]
+        type: string
+      - description: 结束时间
+        in: query
+        name: params[endTime]
+        type: string
+      produces:
+      - application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+      responses:
+        "200":
+          description: 定时任务.xlsx
+          schema:
+            type: file
+      security:
+      - BearerAuth: []
+      summary: 导出定时任务
+      tags:
+      - 定时任务
+  /monitor/job/list:
+    get:
+      parameters:
+      - description: 任务名称
+        in: query
+        name: jobName
+        type: string
+      - description: 任务组名
+        in: query
+        name: jobGroup
+        type: string
+      - description: 任务状态 0正常 1暂停
+        in: query
+        name: status
+        type: string
+      - description: 调用目标字符串
+        in: query
+        name: invokeTarget
+        type: string
+      - description: 开始时间
+        in: query
+        name: params[beginTime]
+        type: string
+      - description: 结束时间
+        in: query
+        name: params[endTime]
+        type: string
+      - default: 1
+        description: 页码
+        in: query
+        name: pageNum
+        type: integer
+      - default: 10
+        description: 每页条数
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            $ref: '#/definitions/response.PageResult'
+      security:
+      - BearerAuth: []
+      summary: 分页查询定时任务
+      tags:
+      - 定时任务
+  /monitor/job/run:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 任务编号
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/handler.jobRunBody'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 操作成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 立即运行定时任务
+      tags:
+      - 定时任务
+  /monitor/jobLog/{jobLogId}:
+    get:
+      parameters:
+      - description: 日志编号
+        in: path
+        name: jobLogId
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.SysJobLog'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 查询定时任务日志详情
+      tags:
+      - 定时任务日志
+  /monitor/jobLog/{jobLogIds}:
+    delete:
+      parameters:
+      - description: 日志编号，多个用逗号分隔
+        in: path
+        name: jobLogIds
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 操作成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 删除定时任务日志
+      tags:
+      - 定时任务日志
+  /monitor/jobLog/clean:
+    delete:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 操作成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 清空定时任务日志
+      tags:
+      - 定时任务日志
+  /monitor/jobLog/export:
+    post:
+      parameters:
+      - description: 任务名称
+        in: query
+        name: jobName
+        type: string
+      - description: 任务组名
+        in: query
+        name: jobGroup
+        type: string
+      - description: 执行状态 0正常 1失败
+        in: query
+        name: status
+        type: string
+      - description: 调用目标字符串
+        in: query
+        name: invokeTarget
+        type: string
+      - description: 开始时间
+        in: query
+        name: params[beginTime]
+        type: string
+      - description: 结束时间
+        in: query
+        name: params[endTime]
+        type: string
+      produces:
+      - application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+      responses:
+        "200":
+          description: 定时任务调度日志.xlsx
+          schema:
+            type: file
+      security:
+      - BearerAuth: []
+      summary: 导出定时任务日志
+      tags:
+      - 定时任务日志
+  /monitor/jobLog/list:
+    get:
+      parameters:
+      - description: 任务名称
+        in: query
+        name: jobName
+        type: string
+      - description: 任务组名
+        in: query
+        name: jobGroup
+        type: string
+      - description: 执行状态 0正常 1失败
+        in: query
+        name: status
+        type: string
+      - description: 调用目标字符串
+        in: query
+        name: invokeTarget
+        type: string
+      - description: 开始时间
+        in: query
+        name: params[beginTime]
+        type: string
+      - description: 结束时间
+        in: query
+        name: params[endTime]
+        type: string
+      - default: 1
+        description: 页码
+        in: query
+        name: pageNum
+        type: integer
+      - default: 10
+        description: 每页条数
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            $ref: '#/definitions/response.PageResult'
+      security:
+      - BearerAuth: []
+      summary: 分页查询定时任务日志
+      tags:
+      - 定时任务日志
   /monitor/logininfor/{infoIds}:
     delete:
       parameters:
@@ -1886,6 +2572,26 @@ paths:
       summary: 分页查询操作日志
       tags:
       - 操作日志
+  /monitor/server:
+    get:
+      description: 获取 CPU、内存、磁盘使用率和 Go 运行信息，容量单位为字节，时长单位为秒
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.ServerInfo'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 获取服务器监控信息
+      tags:
+      - 服务器监控
   /profile/avatar/{filename}:
     get:
       parameters:
