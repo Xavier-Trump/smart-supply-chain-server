@@ -7,6 +7,8 @@ import { useUserStore } from '../../../../stores/user'
 import type { FlowRecord, ProcessInstance } from '../../../../types/workflow'
 import { formatDateTime } from '../../../../utils/format'
 import { parseDiagram, type Diagram } from './diagram'
+import FlowRecords from './FlowRecords.vue'
+import NodeDetails from './NodeDetails.vue'
 import FlowDiagram from './FlowDiagram.vue'
 
 const route = useRoute()
@@ -15,18 +17,14 @@ const userStore = useUserStore()
 const loading = ref(false)
 const instance = ref<ProcessInstance>()
 const diagram = shallowRef<Diagram>()
+const selectedId = ref('')
+const selectedNode = computed(() => diagram.value?.nodes.find(node => node.id === selectedId.value))
 const records = ref<FlowRecord[]>([])
 const diagramError = ref('')
 const recordError = ref('')
 const canRead = computed(() => userStore.hasPermission('flowable:instance:query'))
 const statusNames: Record<number, string> = { 1: '运行中', 2: '已结束', 3: '已取消' }
-const actionNames: Record<string, string> = { '2': '退回', '3': '驳回', '4': '委派', '5': '转办', '6': '终止' }
 let requestId = 0
-
-function actionName(row: FlowRecord) {
-  if (!row.finishTime) return instance.value?.status === 1 ? '办理中' : '已终止'
-  return actionNames[row.comment?.type || ''] || '已办理'
-}
 
 function goBack() {
   if (window.history.state?.back) router.back()
@@ -39,6 +37,7 @@ async function load() {
   const instanceId = String(route.params.instanceId || '')
   loading.value = false
   instance.value = undefined
+  selectedId.value = ''
   diagram.value = undefined
   records.value = []
   diagramError.value = ''
@@ -97,26 +96,16 @@ watch(() => route.params.instanceId, load, { immediate: true })
         <div v-if="instance.businessKey"><dt>业务标识</dt><dd>{{ instance.businessKey }}</dd></div>
         <div v-if="instance.deleteReason"><dt>终止原因</dt><dd>{{ instance.deleteReason }}</dd></div>
       </dl>
-      <h3>流程图</h3>
-      <FlowDiagram v-if="diagram" :diagram="diagram" :records="records" :status="instance.status" />
+      <h3>流程图 <small v-if="diagram">点击节点查看详情</small></h3>
+      <FlowDiagram v-if="diagram" :diagram="diagram" :records="records" :status="instance.status" @select="selectedId = $event" />
       <el-empty v-else-if="!loading" :description="diagramError" :image-size="64" />
+      <NodeDetails
+        v-if="diagram && selectedNode" :key="selectedNode.id"
+        :node="selectedNode" :diagram="diagram" :instance="instance"
+        :records="records" :record-error="recordError" @close="selectedId = ''"
+      />
       <h3>流转记录</h3>
-      <el-timeline v-if="records.length">
-        <el-timeline-item
-          v-for="row in records" :key="row.taskId"
-          :type="!row.finishTime && instance.status === 1 ? 'primary' : 'info'"
-          :timestamp="formatDateTime(row.finishTime || row.createTime)" placement="top"
-        >
-          <div class="record">
-            <strong>{{ row.taskName || row.activityId }}</strong>
-            <el-tag size="small" :type="row.finishTime ? 'info' : 'primary'">{{ actionName(row) }}</el-tag>
-            <span>{{ row.assigneeName || row.assigneeId || '未指定办理人' }}</span>
-            <span v-if="row.deptName">{{ row.deptName }}</span>
-            <span v-if="row.duration">耗时 {{ row.duration }}</span>
-          </div>
-          <p v-if="row.comment?.comment">{{ row.comment.comment }}</p>
-        </el-timeline-item>
-      </el-timeline>
+      <FlowRecords v-if="records.length" :records="records" :status="instance.status" />
       <el-empty v-else-if="!loading" :description="recordError || '暂无流转记录'" :image-size="64" />
     </template>
     <el-empty v-else-if="!loading" :description="canRead ? '流程实例不存在或加载失败' : '暂无流程实例查询权限'" />
@@ -125,15 +114,13 @@ watch(() => route.params.instanceId, load, { immediate: true })
 
 <style scoped>
 .page { min-height: 240px; background: #fff; padding: 20px; border: 1px solid #dce5e2; border-radius: 6px; }
-.heading, .record, .summary { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.heading, .summary { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 h2, h3 { font-size: 16px; margin: 0; overflow-wrap: anywhere; }
 h3 { margin: 24px 0 16px; }
+small { color: #606266; font-weight: normal; margin-left: 8px; }
 .refresh { margin-left: auto; }
 .summary { gap: 16px 40px; margin: 20px 0; font-size: 14px; }
-dt, .record span { color: #606266; }
+dt { color: #606266; }
 dd { margin: 6px 0 0; overflow-wrap: anywhere; }
-.el-timeline { padding-left: 6px; }
-.record { overflow-wrap: anywhere; }
-p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0 0; line-height: 1.6; }
 @media (max-width: 720px) { .page { padding: 12px; } }
 </style>

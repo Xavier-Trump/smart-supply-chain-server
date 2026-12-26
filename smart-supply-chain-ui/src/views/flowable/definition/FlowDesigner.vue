@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useId } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import {
   ArrowLeft, Check, CircleCheck, CopyDocument, Delete, Download, FullScreen,
@@ -7,7 +7,7 @@ import {
 } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
-  ConnectionMode, MarkerType, SmoothStepEdge, VueFlow, isEdge, useVueFlow,
+  ConnectionMode, MarkerType, SmoothStepEdge, VueFlow, getTransformForBounds, isEdge, useVueFlow,
   type Connection, type Edge, type Node, type NodeDragEvent,
 } from '@vue-flow/core'
 import '@vue-flow/core/dist/style.css'
@@ -17,7 +17,7 @@ import BpmnNode from './DesignerNode.vue'
 import DesignerMinimap from './DesignerMinimap.vue'
 import DesignerProperties from './DesignerProperties.vue'
 import { parseBpmn, serializeBpmn } from './bpmn'
-import { nodeLabels, nodeSize, useDesigner, type DesignerNode, type Draft, type NodeKind } from './designer'
+import { diagramBounds, nodeLabels, nodeSize, useDesigner, type DesignerNode, type Draft, type NodeKind } from './designer'
 import { validateDraft } from './validation'
 
 const props = defineProps<{ initial?: Draft }>()
@@ -25,16 +25,14 @@ const emit = defineEmits<{ close: []; saved: [] }>()
 const visible = ref(true)
 const canvas = ref<HTMLElement>()
 const flowId = useId()
-const { viewport, screenToFlowCoordinate, zoomIn, zoomOut, zoomTo, fitView, setCenter } = useVueFlow(flowId)
+const { dimensions, viewport, screenToFlowCoordinate, zoomIn, zoomOut, zoomTo, setViewport, setCenter } = useVueFlow(flowId)
 const {
-  draft, selectedId, node, edge, source, canUndo, canRedo, select, finishEdit, replace, changeKey,
-  add, occupied, canConnect, connect, move, rename, assign, condition, duplicate, remove, undo, redo,
+  draft, selectedId, node, edge, source, canUndo, canRedo, dirty, keyLocked, markSaved,
+  select, finishEdit, replace, changeKey, add, occupied, canConnect, connect, move, rename, assign,
+  condition, duplicate, remove, undo, redo,
 } = useDesigner(props.initial)
 
 const fileInput = ref<HTMLInputElement>()
-const baseline = shallowRef<Draft | undefined>(draft.value)
-const keyLocked = computed(() => !!baseline.value?.key)
-const dirty = computed(() => draft.value !== baseline.value)
 const saving = ref(false)
 const reading = ref(false)
 const busy = computed(() => saving.value || reading.value)
@@ -153,7 +151,10 @@ function endDrag({ node: moved }: NodeDragEvent) {
 }
 
 function fitCanvas() {
-  void fitView({ padding: 0.22, maxZoom: 1.25 })
+  const bounds = diagramBounds(draft.value.nodes)
+  const { width, height } = dimensions.value
+  if (!bounds || !width || !height) return
+  void setViewport(getTransformForBounds(bounds, width, height, 0.2, 1.25, 0.22))
 }
 
 function locate(id = '') {
@@ -176,9 +177,9 @@ function validate(showSuccess = false) {
   return true
 }
 
-function generateXml() {
+function generateXml(source = draft.value) {
   try {
-    return serializeBpmn(draft.value)
+    return serializeBpmn(source)
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '生成 BPMN XML 失败')
   }
@@ -197,14 +198,13 @@ async function save() {
     return
   }
   finishEdit()
-  const xml = generateXml()
+  const submitted = draft.value
+  const xml = generateXml(submitted)
   if (!xml) return
   saving.value = true
   try {
-    const { data } = await importDefinitionJson({ name: draft.value.name, xml })
-    // 首次部署后固定流程标识，避免撤销到另一个标识后误建流程
-    if (!keyLocked.value) replace({ ...draft.value, xml })
-    baseline.value = draft.value
+    const { data } = await importDefinitionJson({ name: submitted.name, xml })
+    markSaved(submitted)
     ElMessage.success('流程已保存，当前版本 v' + data.version)
     emit('saved')
   } catch {
@@ -228,9 +228,8 @@ async function importXml(event: Event) {
     const next = parseBpmn(await file.text())
     if (dirty.value && !await confirmDiscard('导入将替换当前未保存的设计，确认继续吗？', '导入 XML', '替换并导入')) return
     replace(next)
-    baseline.value = undefined
     checked.value = false
-    requestAnimationFrame(fitCanvas)
+    fitCanvas()
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '读取 BPMN 文件失败')
   } finally {
@@ -283,11 +282,27 @@ function keydown(event: KeyboardEvent) {
     if (event.shiftKey) redo()
     else undo()
   } else if (modifier && key === 'y') redo()
-  else if (modifier && key === 'd' && node.value) duplicate()
+  else if (modifier && key === 'd' && node.value) copySelected()
   else if (!modifier && (key === 'delete' || key === 'backspace') && selectedId.value) remove()
   else if (key === 'escape') select('')
   else return
   event.preventDefault()
+}
+
+function copySelected() {
+  if (!duplicate()) return
+  const copy = node.value
+  if (!copy || !dimensions.value.width || !dimensions.value.height) return
+  const { x, y, zoom } = viewport.value
+  const left = -x / zoom
+  const top = -y / zoom
+  const right = (dimensions.value.width - x) / zoom
+  const bottom = (dimensions.value.height - y) / zoom
+  const size = nodeSize(copy.kind)
+  if (copy.x < left || copy.y < top
+    || copy.x + size.width > right || copy.y + size.height > bottom) {
+    void setCenter(copy.x + size.width / 2, copy.y + size.height / 2, { zoom })
+  }
 }
 
 onBeforeRouteLeave(confirmLeave)
@@ -315,7 +330,7 @@ onBeforeUnmount(() => {
           <el-button text :icon="RefreshLeft" :disabled="!canUndo" title="撤销 (Ctrl+Z)" aria-label="撤销" @click="undo">撤销</el-button>
           <el-button text :icon="RefreshRight" :disabled="!canRedo" title="重做 (Ctrl+Y)" aria-label="重做" @click="redo">重做</el-button>
           <el-divider direction="vertical" />
-          <el-button text :icon="CopyDocument" :disabled="!node" title="复制节点 (Ctrl+D)" aria-label="复制" @click="duplicate">复制</el-button>
+          <el-button text :icon="CopyDocument" :disabled="!node" title="复制节点 (Ctrl+D)" aria-label="复制" @click="copySelected">复制</el-button>
           <el-button text type="danger" :icon="Delete" :disabled="!selectedId" title="删除 (Delete)" aria-label="删除" @click="remove">删除</el-button>
         </div>
         <div class="actions">
@@ -385,7 +400,7 @@ onBeforeUnmount(() => {
           </button>
         </div>
         <DesignerProperties :key="selectedId" :node="node" :edge="edge" :source="source" :process-name="draft.name"
-          :process-key="draft.key" :key-locked="keyLocked" @change-key="changeKey"
+          :process-key="draft.key" :key-locked="keyLocked || saving" @change-key="changeKey"
           @rename="rename" @assign="assign" @condition="condition" />
       </aside>
     </div>

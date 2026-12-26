@@ -1,21 +1,26 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId } from 'vue'
-import { ZoomIn, ZoomOut } from '@element-plus/icons-vue'
+import { Download, ZoomIn, ZoomOut } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
 import { MarkerType, VueFlow, useVueFlow, type Edge, type Node } from '@vue-flow/core'
 import '@vue-flow/core/dist/style.css'
 import type { FlowRecord } from '../../../../types/workflow'
 import {
   connectPoints,
   edgeLabel,
-  nodeStatus,
+  progressStatuses,
+  statusNames,
   pointsToPath,
   shortName,
   type Diagram,
   type DiagramNode,
+  type NodeStatus,
 } from './diagram'
+import { exportDiagramPng } from './diagramPng'
 
 interface FlowNodeData extends DiagramNode {
-  status: ReturnType<typeof nodeStatus>
+  status: NodeStatus
+  description: string
   shortLabel: string
 }
 
@@ -32,6 +37,22 @@ const props = defineProps<{
   records: FlowRecord[]
   status: number
 }>()
+
+const emit = defineEmits<{ select: [id: string] }>()
+const statuses = computed(() => progressStatuses(props.diagram, props.records, props.status))
+const exporting = ref(false)
+
+async function download() {
+  if (exporting.value) return
+  exporting.value = true
+  try {
+    await exportDiagramPng(props.diagram, statuses.value)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '导出流程图失败')
+  } finally {
+    exporting.value = false
+  }
+}
 
 const flowId = useId()
 const { viewport, dimensions, fitView, zoomTo } = useVueFlow(flowId)
@@ -50,7 +71,7 @@ const markerEnd = {
 }
 
 const nodes = computed<Node<FlowNodeData>[]>(() => props.diagram.nodes.map((node) => {
-  const status = nodeStatus(node, props.records, props.status)
+  const status = statuses.value.get(node.id) ?? 'idle'
   const labelWidth = node.kind === 'userTask' ? node.width - 16 : 136
   return {
     id: node.id,
@@ -65,7 +86,7 @@ const nodes = computed<Node<FlowNodeData>[]>(() => props.diagram.nodes.map((node
     focusable: false,
     deletable: false,
     ariaLabel: node.label,
-    data: { ...node, status, shortLabel: shortName(node.label, labelWidth) },
+    data: { ...node, status, description: node.label + '，' + statusNames[status], shortLabel: shortName(node.label, labelWidth) },
   }
 }))
 
@@ -142,12 +163,13 @@ onBeforeUnmount(() => {
 <template>
   <div class="diagram">
     <div class="toolbar">
-      <span class="done">已流转</span><span class="active">办理中</span><span class="idle">其他节点</span>
+      <span v-for="(label, state) in statusNames" :key="state" :class="state">{{ label }}</span>
       <el-button-group>
         <el-button aria-label="缩小流程图" :icon="ZoomOut" size="small" :disabled="zoomedOut" @click="changeZoom(-0.25)" />
         <el-button aria-label="重置流程图比例" size="small" @click="resetZoom">{{ zoomPercent }}%</el-button>
         <el-button aria-label="放大流程图" :icon="ZoomIn" size="small" :disabled="zoomedIn" @click="changeZoom(0.25)" />
       </el-button-group>
+      <el-button :icon="Download" size="small" :loading="exporting" aria-label="导出 PNG" @click="download">导出 PNG</el-button>
     </div>
     <div ref="viewportEl" class="viewport">
       <VueFlow
@@ -174,7 +196,7 @@ onBeforeUnmount(() => {
         :prevent-scrolling="true"
         :delete-key-code="null"
         :selection-key-code="false"
-        role="img"
+        role="group"
         :aria-label="diagram.name + '流程图'"
         @nodes-initialized="initialFit"
       >
@@ -185,8 +207,12 @@ onBeforeUnmount(() => {
             :width="data.width"
             :height="data.height"
             :viewBox="'0 0 ' + data.width + ' ' + data.height"
-            role="img"
-            :aria-label="data.label"
+            role="button"
+            tabindex="0"
+            :aria-label="data.description"
+            @click.stop="emit('select', data.id)"
+            @keydown.enter.prevent.stop="emit('select', data.id)"
+            @keydown.space.prevent.stop="emit('select', data.id)"
           >
             <title>{{ data.label }}</title>
             <template v-if="data.kind === 'userTask'">
@@ -231,11 +257,14 @@ onBeforeUnmount(() => {
 .idle { --line: #a5b6b7; --fill: #fff; color: #56686b; }
 .active { --line: #e47f32; --fill: #fff2e5; color: #954809; }
 .done { --line: #198271; --fill: #e0f5ef; color: #11675c; }
-.node { display: block; overflow: visible; }
+.node { display: block; overflow: visible; cursor: pointer; pointer-events: all; }
+.node:hover, .node:focus-visible { filter: drop-shadow(0 2px 4px #23594e42); }
+.node:focus-visible { outline: 2px solid #198271; outline-offset: 4px; }
 .node rect, .node ellipse, .node .gateway { stroke: var(--line); stroke-width: 2; fill: var(--fill); }
 .node .end { stroke-width: 4; }
 .node text { fill: currentColor; text-anchor: middle; dominant-baseline: central; font-size: 13px; font-weight: 500; }
 .node .symbol { font-size: 22px; }
 .workflow-edge-path { stroke: #87999a; stroke-width: 1.5; fill: none; stroke-linejoin: round; }
 .edge-label { fill: #586867; font-size: 12px; font-weight: 500; text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: #f7faf9; stroke-width: 5px; pointer-events: none; }
+@media (max-width: 720px) { .viewport { height: 36vh; } }
 </style>

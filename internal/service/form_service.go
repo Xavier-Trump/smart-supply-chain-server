@@ -148,17 +148,26 @@ func (s *FormService) GetStartFormData(deployID string) (map[string]interface{},
 // 历史数据只读保护 + 当前节点新表单合并：历史字段 options.disabled=true，
 // 新表单字段追加到历史字段之后，并在流程变量里预置新字段变量为 null
 func (s *FormService) GetTaskFormData(taskID string) (map[string]interface{}, error) {
-	// 1. 查询当前任务
+	// 1. 待办使用任务编号，已办流转记录使用活动编号，只回显实例中已提交的表单
 	task, err := s.taskRepo.GetTaskByID(taskID)
-	if err != nil {
+	history := errors.Is(err, gorm.ErrRecordNotFound)
+	var instanceID, formKey string
+	if history {
+		instanceID, err = s.instRepo.CompletedTaskInstanceID(taskID)
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrTaskNotFound
 		}
+		if err != nil {
+			return nil, fmt.Errorf("查询历史活动失败: %w", err)
+		}
+	} else if err != nil {
 		return nil, fmt.Errorf("查询任务失败: %w", err)
+	} else {
+		instanceID, formKey = task.ProcessInstanceID, task.FormKey
 	}
 
 	// 2. 取流程实例的全部变量
-	allVars, err := s.instRepo.GetProcessVariables(task.ProcessInstanceID)
+	allVars, err := s.instRepo.GetProcessVariables(instanceID)
 	if err != nil {
 		return nil, fmt.Errorf("查询流程变量失败: %w", err)
 	}
@@ -174,6 +183,12 @@ func (s *FormService) GetTaskFormData(taskID string) (map[string]interface{}, er
 
 	// 4. 取历史字段列表（widgetList）
 	oldWidgets := toWidgetSlice(formJSON["widgetList"])
+	if history {
+		formJSON["widgetList"] = oldWidgets
+		values := map[string]interface{}{"formJson": formJSON}
+		copySubmittedFields(oldWidgets, allVars, values)
+		return values, nil
+	}
 
 	// 5. 历史数据只读保护：把每个历史字段的 options.disabled 置为 true
 	for _, w := range oldWidgets {
@@ -185,9 +200,9 @@ func (s *FormService) GetTaskFormData(taskID string) (map[string]interface{}, er
 	}
 
 	// 6. 当前节点绑定了新表单 → 合并到历史字段之后
-	if task.FormKey != "" {
+	if formKey != "" {
 		// a. 解析 formKey 为表单ID
-		formID, perr := strconv.ParseUint(task.FormKey, 10, 64)
+		formID, perr := strconv.ParseUint(formKey, 10, 64)
 		if perr != nil || formID == 0 {
 			return nil, ErrTaskFormKeyEmpty
 		}
@@ -230,6 +245,42 @@ func (s *FormService) GetTaskFormData(taskID string) (map[string]interface{}, er
 
 	// 8. 返回全部流程变量
 	return allVars, nil
+}
+
+// copySubmittedFields 已办详情只读取可见表单字段，避免向页面返回流程控制变量
+func copySubmittedFields(widgets []interface{}, vars, values map[string]interface{}) {
+	for _, raw := range widgets {
+		widget, ok := raw.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		options, _ := widget["options"].(map[string]interface{})
+		if options == nil {
+			options = make(map[string]interface{})
+			widget["options"] = options
+		}
+		options["disabled"] = true
+		if options["hidden"] == true {
+			continue
+		}
+		if widget["type"] == "card" || widget["category"] == "container" {
+			copySubmittedFields(toWidgetSlice(widget["widgetList"]), vars, values)
+			continue
+		}
+		switch widget["type"] {
+		case "input", "textarea", "number", "select", "date", "radio", "checkbox":
+		default:
+			continue
+		}
+		id, _ := widget["id"].(string)
+		switch id {
+		case "", "formJson", model.VarNameInitiator, "approval", "approvers", "__proto__", "constructor", "prototype":
+			continue
+		}
+		if value, exists := vars[id]; exists {
+			values[id] = value
+		}
+	}
 }
 
 // parseFormContent 解析表单内容字符串为 map，失败返回错误

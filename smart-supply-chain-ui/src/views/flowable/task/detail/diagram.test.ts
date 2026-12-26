@@ -3,12 +3,20 @@ import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import { VueFlow } from '@vue-flow/core'
 import type { FlowRecord } from '../../../../types/workflow'
+import { downloadFile } from '../../../../utils/download'
 import { setupVueFlowTestDom } from '../../vueFlowTest'
 import FlowDiagram from './FlowDiagram.vue'
-import { nodeStatus, parseDiagram } from './diagram'
+import { exportDiagramPng } from './diagramPng'
+import { nodeStatus, parseDiagram, progressStatuses, type Diagram, type DiagramNode } from './diagram'
+
+vi.mock('../../../../utils/download', () => ({ downloadFile: vi.fn() }))
 
 enableAutoUnmount(afterEach)
 setupVueFlowTestDom()
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.mocked(downloadFile).mockReset()
+})
 
 const process = `<b:process id="review" name="采购审批">
   <b:startEvent id="start" />
@@ -22,6 +30,81 @@ function withLayout(layout: string) {
     ${layout}
     <di:BPMNEdge bpmnElement="a"><di:waypoint x="-10" y="50" /><di:waypoint x="100" y="50" /></di:BPMNEdge>
   </definitions>`
+}
+
+function graph(
+  nodes: DiagramNode[],
+  edges: Diagram['edges'] = [],
+  name = '采购审批',
+): Diagram {
+  return { name, nodes, edges }
+}
+
+function diagramNode(
+  id: string,
+  kind: DiagramNode['kind'],
+  overrides: Partial<DiagramNode> = {},
+): DiagramNode {
+  return {
+    id,
+    kind,
+    label: id,
+    x: 0,
+    y: 0,
+    width: kind === 'userTask' ? 136 : 42,
+    height: kind === 'userTask' ? 56 : 42,
+    ...overrides,
+  }
+}
+
+function diagramEdge(
+  id: string,
+  source: string,
+  target: string,
+  points: Diagram['edges'][number]['points'] = [],
+  label = '',
+): Diagram['edges'][number] {
+  return { id, source, target, label, points }
+}
+
+function record(activityId: string, finished: boolean): FlowRecord {
+  return { activityId, finishTime: finished ? '2026-12-26 10:00:00' : null } as FlowRecord
+}
+
+function mockCanvas(options: { context?: boolean; emptyBlob?: boolean } = {}) {
+  const context = {
+    scale: vi.fn(),
+    fillRect: vi.fn(),
+    measureText: vi.fn((text: string) => ({ width: Array.from(text).length * 8 })),
+    beginPath: vi.fn(),
+    moveTo: vi.fn(),
+    lineTo: vi.fn(),
+    quadraticCurveTo: vi.fn(),
+    closePath: vi.fn(),
+    fill: vi.fn(),
+    stroke: vi.fn(),
+    arc: vi.fn(),
+    ellipse: vi.fn(),
+    fillText: vi.fn(),
+    strokeText: vi.fn(),
+    save: vi.fn(),
+    translate: vi.fn(),
+    restore: vi.fn(),
+  }
+  const blob = new Blob(['png'], { type: 'image/png' })
+  const toBlob = vi.fn((callback: BlobCallback) => callback(options.emptyBlob ? null : blob))
+  const canvas = {
+    width: 0,
+    height: 0,
+    getContext: vi.fn(() => options.context === false ? null : context),
+    toBlob,
+  } as unknown as HTMLCanvasElement
+  const createElement = document.createElement.bind(document)
+  vi.spyOn(document, 'createElement').mockImplementation(((tagName: string, elementOptions?: ElementCreationOptions) => {
+    if (tagName.toLowerCase() === 'canvas') return canvas
+    return createElement(tagName as keyof HTMLElementTagNameMap, elementOptions)
+  }) as typeof document.createElement)
+  return { canvas, context, toBlob }
 }
 
 describe('流程详情图', () => {
@@ -137,5 +220,261 @@ describe('流程详情图', () => {
     expect(() => parseDiagram('<!DOCTYPE definitions>' + withLayout(''))).toThrow('文档类型')
     expect(() => parseDiagram('<definitions>')).toThrow('解析')
     expect(() => parseDiagram(withLayout('').replace('targetRef="check"', 'targetRef="bad"'))).toThrow('连线')
+  })
+
+  it('鼠标点击及回车、空格均发出节点选择事件', async () => {
+    const view = mount(FlowDiagram, {
+      props: { diagram: parseDiagram(withLayout('')), records: [], status: 1 },
+      global: { stubs: { ElButtonGroup: true, ElButton: true } },
+    })
+    await nextTick()
+    const nodes = view.findAll('svg.node')
+    expect(nodes).toHaveLength(2)
+    expect(nodes[0]?.attributes()).toMatchObject({
+      role: 'button',
+      tabindex: '0',
+      'aria-label': '开始，已流转',
+    })
+
+    await nodes[0]!.trigger('click')
+    await nodes[1]!.trigger('keydown', { key: 'Enter' })
+    await nodes[1]!.trigger('keydown', { key: ' ' })
+
+    expect(view.emitted('select')).toEqual([['start'], ['check'], ['check']])
+  })
+
+  it('点击导出按钮生成当前整图的 PNG', async () => {
+    const { toBlob } = mockCanvas()
+    const view = mount(FlowDiagram, {
+      props: { diagram: parseDiagram(withLayout('')), records: [], status: 1 },
+      global: { stubs: { ElButtonGroup: true, ElButton: true } },
+    })
+    await nextTick()
+    const button = view.find('[aria-label="导出 PNG"]')
+    expect(button.exists()).toBe(true)
+
+    await button.trigger('click')
+    await vi.waitFor(() => expect(downloadFile).toHaveBeenCalledOnce())
+    expect(toBlob).toHaveBeenCalledOnce()
+    expect(vi.mocked(downloadFile).mock.calls[0]?.[0]).toBeInstanceOf(Blob)
+    expect(vi.mocked(downloadFile).mock.calls[0]?.[1]).toBe('采购审批.png')
+  })
+})
+
+describe('流程图进度归因', () => {
+  it('回退到重复办理节点时，进行中的记录优先于历史完成记录', () => {
+    const diagram = graph(
+      [
+        diagramNode('start', 'startEvent'),
+        diagramNode('review', 'userTask'),
+        diagramNode('approve', 'userTask'),
+        diagramNode('end', 'endEvent'),
+      ],
+      [
+        diagramEdge('f1', 'start', 'review'),
+        diagramEdge('f2', 'review', 'approve'),
+        diagramEdge('f3', 'approve', 'review'),
+        diagramEdge('f4', 'approve', 'end'),
+      ],
+    )
+    const statuses = progressStatuses(
+      diagram,
+      [record('review', true), record('review', false), record('approve', true)],
+      1,
+    )
+
+    expect(statuses.get('review')).toBe('active')
+    expect(statuses.get('approve')).toBe('done')
+    expect(statuses.get('end')).toBe('idle')
+  })
+
+  it('并发分支共同经过并行网关时，沿唯一入口回溯网关状态', () => {
+    const diagram = graph(
+      [
+        diagramNode('start', 'startEvent'),
+        diagramNode('fork', 'parallelGateway'),
+        diagramNode('a', 'userTask'),
+        diagramNode('b', 'userTask'),
+        diagramNode('join', 'parallelGateway'),
+        diagramNode('after', 'userTask'),
+      ],
+      [
+        diagramEdge('f1', 'start', 'fork'),
+        diagramEdge('f2', 'fork', 'a'),
+        diagramEdge('f3', 'fork', 'b'),
+        diagramEdge('f4', 'a', 'join'),
+        diagramEdge('f5', 'b', 'join'),
+        diagramEdge('f6', 'join', 'after'),
+      ],
+    )
+    const statuses = progressStatuses(
+      diagram,
+      [record('a', true), record('b', true), record('after', false)],
+      1,
+    )
+
+    expect(statuses.get('fork')).toBe('done')
+    expect(statuses.get('a')).toBe('done')
+    expect(statuses.get('b')).toBe('done')
+    expect(statuses.get('join')).toBe('done')
+    expect(statuses.get('after')).toBe('active')
+  })
+
+  it('网关存在多个入口时只标记已确定的最近网关', () => {
+    const diagram = graph(
+      [
+        diagramNode('start', 'startEvent'),
+        diagramNode('before', 'exclusiveGateway'),
+        diagramNode('merge', 'exclusiveGateway'),
+        diagramNode('other', 'userTask'),
+        diagramNode('current', 'userTask'),
+      ],
+      [
+        diagramEdge('f1', 'start', 'before'),
+        diagramEdge('f2', 'before', 'merge'),
+        diagramEdge('f3', 'other', 'merge'),
+        diagramEdge('f4', 'merge', 'current'),
+      ],
+    )
+    const statuses = progressStatuses(diagram, [record('current', false)], 1)
+
+    expect(statuses.get('merge')).toBe('done')
+    expect(statuses.get('before')).toBe('idle')
+    expect(statuses.get('other')).toBe('idle')
+  })
+
+  it('取消实例后清除未完成任务高亮并保留已完成节点', () => {
+    const diagram = graph(
+      [
+        diagramNode('start', 'startEvent'),
+        diagramNode('firstGateway', 'exclusiveGateway'),
+        diagramNode('finished', 'userTask'),
+        diagramNode('lastGateway', 'exclusiveGateway'),
+        diagramNode('pending', 'userTask'),
+      ],
+      [
+        diagramEdge('f1', 'start', 'firstGateway'),
+        diagramEdge('f2', 'firstGateway', 'finished'),
+        diagramEdge('f3', 'finished', 'lastGateway'),
+        diagramEdge('f4', 'lastGateway', 'pending'),
+      ],
+    )
+    const statuses = progressStatuses(
+      diagram,
+      [record('finished', true), record('pending', false)],
+      3,
+    )
+
+    expect(statuses.get('firstGateway')).toBe('done')
+    expect(statuses.get('finished')).toBe('done')
+    expect(statuses.get('lastGateway')).toBe('idle')
+    expect(statuses.get('pending')).toBe('idle')
+  })
+
+  it('存在多个结束节点时不会把未经过的结束节点标为完成', () => {
+    const diagram = graph(
+      [
+        diagramNode('start', 'startEvent'),
+        diagramNode('gateway', 'exclusiveGateway'),
+        diagramNode('task', 'userTask'),
+        diagramNode('endA', 'endEvent'),
+        diagramNode('endB', 'endEvent'),
+      ],
+      [
+        diagramEdge('f1', 'start', 'gateway'),
+        diagramEdge('f2', 'gateway', 'task'),
+        diagramEdge('f3', 'task', 'endA'),
+        diagramEdge('f4', 'task', 'endB'),
+      ],
+    )
+    const statuses = progressStatuses(diagram, [record('task', true)], 2)
+
+    expect(statuses.get('gateway')).toBe('done')
+    expect(statuses.get('task')).toBe('done')
+    expect(statuses.get('endA')).toBe('idle')
+    expect(statuses.get('endB')).toBe('idle')
+  })
+})
+
+describe('流程图 PNG 导出', () => {
+  it('按负坐标节点的完整范围居中绘制整图', async () => {
+    const { canvas, context, toBlob } = mockCanvas()
+    const diagram = graph(
+      [
+        diagramNode('start', 'startEvent', { label: '', x: -200, y: -80 }),
+        diagramNode('review', 'userTask', { x: 160, y: 120, width: 140, height: 60 }),
+      ],
+      [diagramEdge('a', 'start', 'review', [{ x: -158, y: -29 }, { x: 160, y: 150 }], '同意')],
+    )
+
+    await exportDiagramPng(diagram, new Map([['start', 'done'], ['review', 'active']]))
+
+    expect(canvas.width).toBe(1200)
+    expect(canvas.height).toBe(728)
+    expect(context.scale).toHaveBeenCalledWith(2, 2)
+    expect(context.fillRect).toHaveBeenCalledWith(0, 0, 600, 364)
+    expect(context.translate).toHaveBeenCalledWith(250, 152)
+    expect(toBlob).toHaveBeenCalledWith(expect.any(Function), 'image/png')
+    expect(vi.mocked(downloadFile).mock.calls[0]?.[1]).toBe('采购审批.png')
+  })
+
+  it('将节点外部的名称纳入整图边界', async () => {
+    const { canvas, context } = mockCanvas()
+    const diagram = graph([diagramNode('start', 'startEvent', { label: '开始' })])
+
+    await exportDiagramPng(diagram, new Map())
+
+    expect(context.fillRect).toHaveBeenCalledWith(0, 0, 600, 172)
+    expect(canvas.height).toBe(344)
+    expect(context.translate).toHaveBeenCalledWith(279, 72)
+    expect(context.fillText).toHaveBeenCalledWith('开始', 21, 60, 136)
+  })
+
+  it('拒绝空图、无效尺寸、悬空边和超过像素上限的画布', async () => {
+    await expect(exportDiagramPng(graph([]), new Map())).rejects.toThrow('没有可导出')
+    await expect(
+      exportDiagramPng(graph([diagramNode('bad', 'userTask', { width: 0 })]), new Map()),
+    ).rejects.toThrow('节点尺寸无效')
+    await expect(
+      exportDiagramPng(
+        graph(
+          [diagramNode('start', 'startEvent')],
+          [diagramEdge('bad', 'start', 'missing')],
+        ),
+        new Map(),
+      ),
+    ).rejects.toThrow('连线缺少对应的节点')
+    await expect(
+      exportDiagramPng(
+        graph(
+          [diagramNode('start', 'startEvent')],
+          [diagramEdge('bad', 'start', 'start', [{ x: Number.NaN, y: 0 }, { x: 1, y: 1 }])],
+        ),
+        new Map(),
+      ),
+    ).rejects.toThrow('连线坐标无效')
+    await expect(
+      exportDiagramPng(
+        graph([diagramNode('huge', 'userTask', { width: 3000, height: 2000 })]),
+        new Map(),
+      ),
+    ).rejects.toThrow('尺寸过大')
+    expect(downloadFile).not.toHaveBeenCalled()
+  })
+
+  it('浏览器无法生成位图时报告导出失败且不下载文件', async () => {
+    mockCanvas({ emptyBlob: true })
+    const diagram = graph([diagramNode('start', 'startEvent')])
+
+    await expect(exportDiagramPng(diagram, new Map())).rejects.toThrow('生成 PNG 图片失败')
+    expect(downloadFile).not.toHaveBeenCalled()
+  })
+
+  it('缺少 Canvas 2D 上下文时拒绝导出', async () => {
+    mockCanvas({ context: false })
+    const diagram = graph([diagramNode('start', 'startEvent')])
+
+    await expect(exportDiagramPng(diagram, new Map())).rejects.toThrow('不支持导出流程图')
+    expect(downloadFile).not.toHaveBeenCalled()
   })
 })

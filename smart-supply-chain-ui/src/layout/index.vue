@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onErrorCaptured, ref } from 'vue'
+import { computed, onBeforeUnmount, onErrorCaptured, ref } from 'vue'
 import { Fold, Expand, HomeFilled, SwitchButton, User } from '@element-plus/icons-vue'
 import { useRoute, useRouter } from 'vue-router'
 import { avatarUrl } from '../api/profile'
@@ -7,7 +7,17 @@ import SidebarMenu from '../components/SidebarMenu.vue'
 import { useUserStore } from '../stores/user'
 import { BusinessError } from '../utils/request'
 
-const isCollapsed = ref(false)
+// 窄屏使用菜单自身的折叠模式，保留子菜单弹出导航
+const narrowScreen = window.matchMedia('(max-width: 720px)')
+const compact = ref(narrowScreen.matches)
+const collapsed = ref(false)
+const isCollapsed = computed(() => compact.value || collapsed.value)
+function updateScreen(event: MediaQueryListEvent) {
+  compact.value = event.matches
+}
+narrowScreen.addEventListener('change', updateScreen)
+onBeforeUnmount(() => narrowScreen.removeEventListener('change', updateScreen))
+
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
@@ -42,12 +52,12 @@ function navigate(path: string) {
     </el-aside>
     <el-container>
       <el-header class="header">
-        <el-button class="collapse-button" text :icon="isCollapsed ? Expand : Fold" @click="isCollapsed = !isCollapsed" />
+        <el-button v-if="!compact" class="collapse-button" text :icon="collapsed ? Expand : Fold" @click="collapsed = !collapsed" />
         <div class="page-heading">{{ pageTitle }}</div>
         <el-dropdown trigger="click">
-          <button class="profile-trigger">
+          <button class="profile-trigger" :aria-label="userStore.displayName">
             <el-avatar class="avatar" :size="30" :src="avatar">{{ userStore.displayName.slice(0, 1) }}</el-avatar>
-            <span>{{ userStore.displayName }}</span>
+            <span v-if="!compact">{{ userStore.displayName }}</span>
           </button>
           <template #dropdown>
             <el-dropdown-menu>
@@ -77,5 +87,9 @@ function navigate(path: string) {
 .profile-trigger { display: flex; align-items: center; gap: 8px; border: 0; background: transparent; color: #415756; cursor: pointer; font: inherit; }
 .avatar { background: #f3c78b; color: #563510; font-weight: 700; }
 .content { padding: 20px 24px 32px; }
-@media (max-width: 720px) { .sidebar { width: 64px !important; } .brand-name { display: none; } .content { padding: 14px; } }
+@media (max-width: 720px) {
+  .header { padding: 0 14px; }
+  .page-heading { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .content { padding: 14px; }
+}
 </style>

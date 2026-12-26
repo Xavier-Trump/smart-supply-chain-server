@@ -32,9 +32,9 @@ function fieldValue(widget: FormWidget, value: unknown) {
 }
 
 /** 仅回填当前表单声明的字段，历史字段保留实际值 */
-export function initialValues(schema: FormSchema, values: FormModel = {}): FormModel {
+export function initialValues(schema: FormSchema, values: FormModel = {}, disabledAll = false): FormModel {
   const result: FormModel = {}
-  for (const widget of prepareFields(schema.widgetList).fields) {
+  for (const widget of prepareFields(schema.widgetList, disabledAll).fields) {
     const value = Object.hasOwn(values, widget.id) ? values[widget.id] : undefined
     const fallback = widget.options.disabled ? undefined : widget.options.defaultValue
     result[widget.id] = fieldValue(widget, value ?? fallback)

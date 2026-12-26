@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useVueFlow } from '@vue-flow/core'
-import { nodeSize, type DesignerEdge, type DesignerNode } from './designer'
+import { diagramBounds, nodeSize, type DesignerEdge, type DesignerNode } from './designer'
 
 const props = defineProps<{
   nodes: DesignerNode[]
@@ -25,17 +25,13 @@ const miniNodes = computed(() => props.nodes.map(node => ({
 
 // 节点直接使用流程坐标，动态 viewBox 负责缩放并兼容负坐标
 const viewBox = computed(() => {
-  if (!miniNodes.value.length) return ''
-  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
-  for (const node of miniNodes.value) {
-    minX = Math.min(minX, node.x)
-    maxX = Math.max(maxX, node.x + node.width)
-    minY = Math.min(minY, node.y)
-    maxY = Math.max(maxY, node.y + node.height)
-  }
-  const width = Math.max(maxX - minX + VIEW_PADDING * 2, MIN_VIEW_WIDTH)
-  const height = Math.max(maxY - minY + VIEW_PADDING * 2, MIN_VIEW_HEIGHT)
-  return `${(minX + maxX - width) / 2} ${(minY + maxY - height) / 2} ${width} ${height}`
+  const bounds = diagramBounds(props.nodes)
+  if (!bounds) return ''
+  const width = Math.max(bounds.width + VIEW_PADDING * 2, MIN_VIEW_WIDTH)
+  const height = Math.max(bounds.height + VIEW_PADDING * 2, MIN_VIEW_HEIGHT)
+  const x = bounds.x + (bounds.width - width) / 2
+  const y = bounds.y + (bounds.height - height) / 2
+  return [x, y, width, height].join(' ')
 })
 
 const miniEdges = computed(() => {

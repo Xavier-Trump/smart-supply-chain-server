@@ -1,6 +1,6 @@
 import type { FlowRecord } from '../../../../types/workflow'
 
-const nodeNames = {
+export const nodeNames = {
   startEvent: '开始',
   endEvent: '结束',
   userTask: '审批',
@@ -167,6 +167,44 @@ export function nodeStatus(node: DiagramNode, records: FlowRecord[], status: num
   const visits = records.filter((row) => row.activityId === node.id)
   if (status === 1 && visits.some((row) => !row.finishTime)) return 'active'
   return visits.some((row) => row.finishTime) ? 'done' : 'idle'
+}
+
+export type NodeStatus = ReturnType<typeof nodeStatus>
+export const statusNames: Record<NodeStatus, string> = { done: '已流转', active: '办理中', idle: '其他节点' }
+
+/** 流转记录按审批节点返回，只有入口唯一时才能沿已知路径回溯网关 */
+export function progressStatuses(diagram: Diagram, records: FlowRecord[], status: number) {
+  const visits = new Map<string, FlowRecord[]>()
+  for (const record of records) {
+    const list = visits.get(record.activityId) ?? []
+    list.push(record)
+    visits.set(record.activityId, list)
+  }
+
+  const statuses = new Map<string, NodeStatus>()
+  const gateways = new Set<string>()
+  const reached: string[] = []
+  const ends = diagram.nodes.filter(node => node.kind === 'endEvent')
+  for (const node of diagram.nodes) {
+    // 实例结束并不能说明每个排他分支的结束事件都执行过
+    const ambiguousEnd = node.kind === 'endEvent' && ends.length > 1
+    const state = ambiguousEnd ? 'idle' : nodeStatus(node, visits.get(node.id) ?? [], status)
+    statuses.set(node.id, state)
+    if (node.kind.endsWith('Gateway')) gateways.add(node.id)
+    if (state !== 'idle') reached.push(node.id)
+  }
+
+  const predecessor = new Map<string, string | null>()
+  for (const { source, target } of diagram.edges) {
+    predecessor.set(target, predecessor.has(target) ? null : source)
+  }
+  while (reached.length) {
+    const previous = predecessor.get(reached.pop()!)
+    if (!previous || !gateways.has(previous) || statuses.get(previous) !== 'idle') continue
+    statuses.set(previous, 'done')
+    reached.push(previous)
+  }
+  return statuses
 }
 
 export function shortName(label: string, width: number) {

@@ -247,6 +247,15 @@ func (r *WfInstanceRepo) ListHistoricActivitiesByInstance(procInstID string) ([]
 	return list, nil
 }
 
+// CompletedTaskInstanceID 流转记录里的已办 taskId 对应历史活动编号
+func (r *WfInstanceRepo) CompletedTaskInstanceID(activityID string) (string, error) {
+	var activity model.HistoricActivity
+	err := r.db.Select("proc_inst_id").
+		Where("id = ? AND activity_type = ? AND end_time IS NOT NULL", activityID, model.ActivityTypeUserTask).
+		First(&activity).Error
+	return activity.ProcessInstanceID, err
+}
+
 // ListActiveTasksByInstance 查询流程实例下所有待办任务
 func (r *WfInstanceRepo) ListActiveTasksByInstance(procInstID string) ([]model.Task, error) {
 	var list []model.Task
