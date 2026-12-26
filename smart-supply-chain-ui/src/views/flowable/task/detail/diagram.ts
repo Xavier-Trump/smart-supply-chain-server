@@ -113,13 +113,19 @@ function autoLayout(nodes: DiagramNode[], edges: DiagramEdge[]) {
 }
 
 /** 只提取引擎支持的主流程元素，XML 内容一律作为文本展示 */
-export function parseDiagram(xml: string): Diagram {
+export function parseBpmnDocument(xml: string) {
   if (/<!DOCTYPE/i.test(xml)) throw new Error('流程定义包含不支持的文档类型')
   const doc = new DOMParser().parseFromString(xml, 'application/xml')
-  const process = Array.from(doc.documentElement.children).find((item) => item.localName === 'process')
-  if (!process || doc.getElementsByTagNameNS('*', 'parsererror').length) {
+  if (doc.getElementsByTagNameNS('*', 'parsererror').length) {
     throw new Error('无法解析流程定义')
   }
+  return doc
+}
+
+export function parseDiagram(xml: string | Document): Diagram {
+  const doc = typeof xml === 'string' ? parseBpmnDocument(xml) : xml
+  const process = Array.from(doc.documentElement.children).find((item) => item.localName === 'process')
+  if (!process) throw new Error('无法解析流程定义')
   const nodes: DiagramNode[] = []
   const edges: DiagramEdge[] = []
   const ids = new Set<string>()

@@ -15,12 +15,15 @@ const props = defineProps<{
   edge?: DesignerEdge
   source?: DesignerNode
   processName: string
+  processKey: string
+  keyLocked: boolean
 }>()
 
 const emit = defineEmits<{
   rename: [name: string]
   assign: [assignment: Assignment]
   condition: [expression: string]
+  changeKey: [value: string]
 }>()
 
 const userStore = useUserStore()
@@ -63,6 +66,7 @@ const panelBadge = computed(() => {
 })
 
 const isUserTask = computed(() => props.node?.kind === 'userTask')
+const isMultiInstance = computed(() => Boolean(props.node?.multiInstance))
 const isParallelOutgoing = computed(
   () => Boolean(props.edge) && props.source?.kind === 'parallelGateway',
 )
@@ -88,6 +92,10 @@ const dynamicValueHint = computed(() => {
   }
   return '运行到该节点时从流程变量 approval 读取候选组编号并按角色展开'
 })
+
+function updateKey(value: string) {
+  if (!props.keyLocked) emit('changeKey', value)
+}
 
 function changeUserType(userType: UserType) {
   emit('assign', { ...currentAssignment.value, userType, value: '' })
@@ -150,12 +158,37 @@ function applyCatalogExpression(id: number) {
           <p v-if="!node && !edge" class="empty-hint">选择节点或连线可编辑对应属性</p>
           <el-form-item :label="elementType + '名称'">
             <el-input :model-value="elementName" clearable :placeholder="'请输入' + elementType + '名称'"
+              :maxlength="!node && !edge ? 255 : undefined"
               @update:model-value="emit('rename', $event)" />
           </el-form-item>
 
+          <template v-if="!node && !edge">
+            <el-form-item label="流程标识">
+              <el-input
+                class="key-input"
+                :class="{ 'is-locked': keyLocked }"
+                :model-value="processKey"
+                :readonly="keyLocked"
+                :clearable="!keyLocked"
+                maxlength="43"
+                placeholder="例如 purchase_apply"
+                @update:model-value="updateKey"
+              />
+            </el-form-item>
+            <p class="field-hint">
+              <template v-if="keyLocked">已有流程定义的流程标识不可修改。</template>
+              以中文、字母或下划线开头，可包含中文、字母、数字、短横线和点，最长 43 个字符
+            </p>
+          </template>
+
           <p v-if="isParallelOutgoing" class="field-hint field-hint-box">
             并行网关会同时启用全部出线，本连线仅设置名称
+            <template v-if="edge?.condition">
+              <code class="legacy-condition">{{ edge.condition }}</code>
+              <el-button link type="primary" @click="emit('condition', '')">清除原有条件</el-button>
+            </template>
           </p>
+          <p v-else-if="isMultiInstance" class="field-hint field-hint-box">已保留原流程的会签配置</p>
           <section v-else-if="isUserTask || edge" class="config-section">
             <h3 class="section-title">{{ edge ? '流转条件' : '审批设置' }}</h3>
             <template v-if="isUserTask">
@@ -382,6 +415,12 @@ function applyCatalogExpression(id: number) {
   line-height: 1.65;
 }
 
+.legacy-condition {
+  display: block;
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+}
+
 .field-hint-box {
   margin: 0;
   padding: 9px 11px;
@@ -395,6 +434,15 @@ function applyCatalogExpression(id: number) {
 .expression-input :deep(.el-textarea__inner) {
   font-family: Consolas, Monaco, monospace;
   font-size: 12px;
+}
+
+.key-input :deep(.el-input__inner) {
+  font-family: Consolas, Monaco, monospace;
+}
+
+.key-input.is-locked :deep(.el-input__wrapper) {
+  background: #f5f8f7;
+  box-shadow: 0 0 0 1px #dce5e2 inset;
 }
 
 .expression-option {

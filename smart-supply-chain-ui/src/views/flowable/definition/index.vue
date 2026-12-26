@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // 流程定义列表页
-import { computed, defineAsyncComponent, onMounted, reactive, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, reactive, ref, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
-import { Delete, Promotion, Search, Share, Upload, VideoPause, VideoPlay } from '@element-plus/icons-vue'
+import { Delete, Edit, Promotion, Search, Share, Upload, VideoPause, VideoPlay } from '@element-plus/icons-vue'
 import {
   ElMessage,
   ElMessageBox,
@@ -18,22 +18,32 @@ import {
   updateDefinitionState,
 } from '../../../api/definition'
 import { listDefinitions } from '../../../api/form'
+import { getDefinitionXml } from '../../../api/workflow'
 import { useUserStore } from '../../../stores/user'
 import type { ProcessDefinition } from '../../../types/api'
 import { formatDateTime } from '../../../utils/format'
+import { parseBpmn } from './bpmn'
+import type { Draft } from './designer'
 
 const ACTIVE_STATUS = 1 as const
 const SUSPENDED_STATUS = 2 as const
 const FlowDesigner = defineAsyncComponent(() => import('./FlowDesigner.vue'))
 const designerOpen = ref(false)
+const designerInitial = shallowRef<Draft>()
+const openingDefinitionId = ref('')
 
 const userStore = useUserStore()
 const router = useRouter()
 const canImport = computed(() => userStore.hasPermission('flowable:definition:import'))
+const canDesignerEdit = computed(
+  () => canImport.value && userStore.hasPermission('flowable:definition:query'),
+)
 const canEdit = computed(() => userStore.hasPermission('flowable:definition:edit'))
 const canRemove = computed(() => userStore.hasPermission('flowable:definition:remove'))
 const canStart = computed(() => router.hasRoute('FlowStart') && userStore.hasPermission('flowable:instance:start'))
-const canOperate = computed(() => canStart.value || canEdit.value || canRemove.value)
+const canOperate = computed(
+  () => canStart.value || canDesignerEdit.value || canEdit.value || canRemove.value,
+)
 
 const loading = ref(false)
 const definitions = ref<ProcessDefinition[]>([])
@@ -79,8 +89,54 @@ function resetSearch() {
   search()
 }
 
+/** 打开空白设计器前清理上次初始数据与会话 */
+function openDesigner() {
+  if (!canImport.value || openingDefinitionId.value || designerOpen.value) return
+  designerInitial.value = undefined
+  designerOpen.value = true
+}
+
+/** 关闭设计器并丢弃本次编辑会话 */
+function closeDesigner() {
+  designerOpen.value = false
+  designerInitial.value = undefined
+}
+
+/** 保存后回到第一页并复用防竞态加载 */
+function refreshAfterSave() {
+  query.pageNum = 1
+  void load().catch(() => {
+    // 保存已成功，刷新失败由请求拦截器提示
+  })
+}
+
+/** 编辑期间锁定入口，避免并发读取覆盖当前画布 */
+async function editDefinition(row: ProcessDefinition) {
+  if (!canDesignerEdit.value || openingDefinitionId.value || designerOpen.value) return
+  openingDefinitionId.value = row.id
+  try {
+    const { data: xml } = await getDefinitionXml(row.id)
+    if (!xml.trim()) {
+      ElMessage.error('流程定义 XML 内容为空，无法编辑')
+      return
+    }
+    try {
+      const parsed = parseBpmn(xml)
+      designerInitial.value = { ...parsed, key: row.processKey, name: row.name || parsed.name }
+      designerOpen.value = true
+    } catch (error) {
+      ElMessage.error(error instanceof Error ? error.message : '无法解析流程定义')
+    }
+  } catch {
+    // 接口错误由请求拦截器提示
+  } finally {
+    openingDefinitionId.value = ''
+  }
+}
+
 /** 打开导入弹窗前清理上一次的输入 */
 function openImport() {
+  if (openingDefinitionId.value) return
   resetImport()
   importVisible.value = true
 }
@@ -216,11 +272,31 @@ onMounted(load)
     </el-form>
 
     <div v-if="canImport" class="toolbar">
-      <el-button type="primary" :icon="Share" @click="designerOpen = true">流程设计</el-button>
-      <el-button type="primary" plain :icon="Upload" @click="openImport">导入流程</el-button>
+      <el-button
+        type="primary"
+        :icon="Share"
+        :disabled="Boolean(openingDefinitionId)"
+        @click="openDesigner"
+      >
+        流程设计
+      </el-button>
+      <el-button
+        type="primary"
+        plain
+        :icon="Upload"
+        :disabled="Boolean(openingDefinitionId)"
+        @click="openImport"
+      >
+        导入流程
+      </el-button>
     </div>
 
-    <FlowDesigner v-if="designerOpen && canImport" @close="designerOpen = false" />
+    <FlowDesigner
+      v-if="designerOpen && canImport"
+      :initial="designerInitial"
+      @saved="refreshAfterSave"
+      @close="closeDesigner"
+    />
 
     <el-table v-loading="loading" :data="definitions" border>
       <el-table-column prop="name" label="流程名称" min-width="150" show-overflow-tooltip />
@@ -241,8 +317,19 @@ onMounted(load)
       <el-table-column label="创建时间" min-width="170">
         <template #default="{ row }">{{ formatDateTime(row.createTime) }}</template>
       </el-table-column>
-      <el-table-column v-if="canOperate" label="操作" width="250" fixed="right">
+      <el-table-column v-if="canOperate" label="操作" width="320" fixed="right">
         <template #default="{ row }">
+          <el-button
+            v-if="canDesignerEdit"
+            link
+            type="primary"
+            :icon="Edit"
+            :loading="openingDefinitionId === row.id"
+            :disabled="Boolean(openingDefinitionId)"
+            @click="editDefinition(row)"
+          >
+            编辑流程
+          </el-button>
           <router-link
             v-if="canStart"
             v-slot="{ navigate }"

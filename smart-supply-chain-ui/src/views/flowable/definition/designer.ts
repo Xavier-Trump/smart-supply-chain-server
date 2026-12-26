@@ -21,6 +21,8 @@ export interface DesignerNode extends DiagramPoint {
   kind: NodeKind
   label: string
   assignment?: Assignment
+  multiInstance?: boolean
+  templateId?: string
 }
 
 export interface DesignerEdge {
@@ -31,10 +33,12 @@ export interface DesignerEdge {
   condition: string
 }
 
-interface Draft {
+export interface Draft {
+  key: string
   name: string
   nodes: DesignerNode[]
   edges: DesignerEdge[]
+  xml?: string
 }
 
 export function nodeSize(kind: NodeKind) {
@@ -44,8 +48,8 @@ export function nodeSize(kind: NodeKind) {
 }
 
 // 只记录业务数据，Vue Flow 的缩放、选中和节点测量不进入撤销历史
-export function useDesigner() {
-  const draft = shallowRef<Draft>({ name: '未命名流程', nodes: [], edges: [] })
+export function useDesigner(initial?: Draft) {
+  const draft = shallowRef<Draft>(initial ?? { key: '', name: '未命名流程', nodes: [], edges: [] })
   const selectedId = shallowRef('')
   const node = computed(() => draft.value.nodes.find(item => item.id === selectedId.value))
   const edge = computed(() => draft.value.edges.find(item => item.id === selectedId.value))
@@ -56,6 +60,23 @@ export function useDesigner() {
   const canRedo = computed(() => cursor.value < history.value.length - 1)
   let sequence = 0
   let editing = ''
+
+  // 切换流程时重置历史，避免把上一个流程的操作带入新画布
+  function replace(next: Draft) {
+    draft.value = next
+    history.value = [next]
+    cursor.value = 0
+    select('')
+  }
+
+  function nextId(prefix: string) {
+    const { key, nodes, edges, xml } = draft.value
+    let id: string
+    do {
+      id = prefix + '_' + ++sequence
+    } while (id === key || nodes.some(item => item.id === id) || edges.some(item => item.id === id) || xml?.includes(id))
+    return id
+  }
 
   function finishEdit() {
     editing = ''
@@ -93,7 +114,7 @@ export function useDesigner() {
   }
 
   function add(kind: NodeKind, point: DiagramPoint) {
-    const item: DesignerNode = { id: kind + '_' + ++sequence, kind, label: nodeLabels[kind], ...point }
+    const item: DesignerNode = { id: nextId(kind), kind, label: nodeLabels[kind], ...point }
     if (kind === 'userTask') item.assignment = { userType: 'assignee', mode: 'fixed', value: '' }
     commit({ ...draft.value, nodes: [...draft.value.nodes, item] })
     select(item.id)
@@ -110,7 +131,7 @@ export function useDesigner() {
 
   function connect(from: string, to: string) {
     if (!canConnect(from, to)) return
-    const line = { id: 'flow_' + ++sequence, source: from, target: to, label: '', condition: '' }
+    const line = { id: nextId('flow'), source: from, target: to, label: '', condition: '' }
     commit({ ...draft.value, edges: [...draft.value.edges, line] })
     select(line.id)
   }
@@ -133,6 +154,10 @@ export function useDesigner() {
     select(id)
   }
 
+  function changeKey(key: string) {
+    if (key !== draft.value.key) commit({ ...draft.value, key }, 'key')
+  }
+
   function rename(label: string) {
     if (node.value) {
       if (node.value.label !== label) updateNode({ ...node.value, label }, 'name')
@@ -153,7 +178,9 @@ export function useDesigner() {
   }
 
   function condition(expression: string) {
-    if (!edge.value || source.value?.kind === 'parallelGateway' || edge.value.condition === expression) return
+    if (!edge.value || edge.value.condition === expression) return
+    // 允许清除旧文件中的并行出口条件
+    if (source.value?.kind === 'parallelGateway' && expression) return
     updateEdge({ ...edge.value, condition: expression }, 'condition')
   }
 
@@ -172,7 +199,8 @@ export function useDesigner() {
   function duplicate() {
     const item = node.value
     if (!item) return
-    const copy = { ...item, id: item.kind + '_' + ++sequence, x: item.x + 40, y: item.y + 80 }
+    const copy = { ...item, id: nextId(item.kind), x: item.x + 40, y: item.y + 80 }
+    if (draft.value.xml) copy.templateId = item.templateId ?? item.id
     while (occupied(copy.kind, copy.x, copy.y)) copy.y += 80
     if (item.assignment) copy.assignment = { ...item.assignment }
     commit({ ...draft.value, nodes: [...draft.value.nodes, copy] })
@@ -189,7 +217,7 @@ export function useDesigner() {
   }
 
   return {
-    draft, selectedId, node, edge, source, canUndo, canRedo, select, finishEdit,
+    draft, selectedId, node, edge, source, canUndo, canRedo, select, finishEdit, replace, changeKey,
     add, occupied, canConnect, connect, move, rename, assign, condition, duplicate, remove, undo, redo,
   }
 }
