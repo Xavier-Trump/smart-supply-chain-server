@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // 流程定义列表页
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Delete, Promotion, Search, Upload, VideoPause, VideoPlay } from '@element-plus/icons-vue'
+import { Delete, Promotion, Search, Share, Upload, VideoPause, VideoPlay } from '@element-plus/icons-vue'
 import {
   ElMessage,
   ElMessageBox,
@@ -24,6 +24,8 @@ import { formatDateTime } from '../../../utils/format'
 
 const ACTIVE_STATUS = 1 as const
 const SUSPENDED_STATUS = 2 as const
+const FlowDesigner = defineAsyncComponent(() => import('./FlowDesigner.vue'))
+const designerOpen = ref(false)
 
 const userStore = useUserStore()
 const router = useRouter()
@@ -214,8 +216,11 @@ onMounted(load)
     </el-form>
 
     <div v-if="canImport" class="toolbar">
-      <el-button type="primary" :icon="Upload" @click="openImport">导入流程</el-button>
+      <el-button type="primary" :icon="Share" @click="designerOpen = true">流程设计</el-button>
+      <el-button type="primary" plain :icon="Upload" @click="openImport">导入流程</el-button>
     </div>
+
+    <FlowDesigner v-if="designerOpen && canImport" @close="designerOpen = false" />
 
     <el-table v-loading="loading" :data="definitions" border>
       <el-table-column prop="name" label="流程名称" min-width="150" show-overflow-tooltip />
