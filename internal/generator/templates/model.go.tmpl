@@ -1,0 +1,13 @@
+package model
+
+[[if .NeedModelTime]]import "time"
+
+[[end]]// [[.ClassName]] 对应数据表 [[.TableName]] 的业务模型
+type [[.ClassName]] struct {
+[[range .Columns]]	[[.GoName]] [[.ModelGoType]] `gorm:"[[.GormTag]]" json:"[[.JSONTag]]"`
+[[end]]}
+
+// TableName 指定 [[.ClassName]] 对应的数据表。
+func ([[.ClassName]]) TableName() string {
+	return "[[.TableName]]"
+}

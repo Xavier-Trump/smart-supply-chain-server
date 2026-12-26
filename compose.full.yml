@@ -1,0 +1,98 @@
+# 完整部署前在当前目录创建不提交的 .env，并设置：
+# SSC_DB_ROOT_PASSWORD、SSC_DB_PASSWORD、SSC_REDIS_PASSWORD、
+# SSC_TOKEN_SECRET（至少 32 字节）、SSC_ADMIN_PASSWORD（12-20 字节）。
+# WEB_PORT 可选，默认仅监听 127.0.0.1:8088。
+
+name: smart-supply-chain-full
+
+services:
+  mariadb:
+    image: mariadb:10.11
+    environment:
+      MARIADB_DATABASE: smart_supply_chain
+      MARIADB_USER: ssc
+      MARIADB_PASSWORD: ${SSC_DB_PASSWORD:?set SSC_DB_PASSWORD in .env}
+      MARIADB_ROOT_PASSWORD: ${SSC_DB_ROOT_PASSWORD:?set SSC_DB_ROOT_PASSWORD in .env}
+    volumes:
+      - mariadb_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    environment:
+      SSC_REDIS_PASSWORD: ${SSC_REDIS_PASSWORD:?set SSC_REDIS_PASSWORD in .env}
+    command:
+      - sh
+      - -c
+      - exec redis-server --appendonly yes --requirepass "$$SSC_REDIS_PASSWORD"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - REDISCLI_AUTH="$$SSC_REDIS_PASSWORD" redis-cli ping | grep -q PONG
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      SSC_DB_HOST: mariadb
+      SSC_DB_PORT: "3306"
+      SSC_DB_USER: ssc
+      SSC_DB_PASSWORD: ${SSC_DB_PASSWORD:?set SSC_DB_PASSWORD in .env}
+      SSC_REDIS_HOST: redis
+      SSC_REDIS_PASSWORD: ${SSC_REDIS_PASSWORD:?set SSC_REDIS_PASSWORD in .env}
+      SSC_TOKEN_SECRET: ${SSC_TOKEN_SECRET:?set SSC_TOKEN_SECRET in .env}
+      SSC_ADMIN_PASSWORD: ${SSC_ADMIN_PASSWORD:?set SSC_ADMIN_PASSWORD in .env}
+      SSC_INIT: "true"
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - avatar_data:/app/uploads/avatar
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    stop_grace_period: 30s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./smart-supply-chain-ui
+      dockerfile: Dockerfile
+      args:
+        BACKEND_HOST: backend
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8088}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+
+volumes:
+  mariadb_data:
+  redis_data:
+  avatar_data:

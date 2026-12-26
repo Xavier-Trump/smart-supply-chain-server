@@ -5135,9 +5135,258 @@ const docTemplate = `{
                     }
                 }
             }
+        },
+        "/tool/gen/download": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/zip"
+                ],
+                "tags": [
+                    "代码生成"
+                ],
+                "summary": "打包下载生成代码",
+                "parameters": [
+                    {
+                        "description": "生成配置",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/generator.Spec"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "ZIP 压缩包",
+                        "schema": {
+                            "type": "file"
+                        }
+                    }
+                }
+            }
+        },
+        "/tool/gen/preview": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "代码生成"
+                ],
+                "summary": "预览生成代码",
+                "parameters": [
+                    {
+                        "description": "生成配置",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/generator.Spec"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/generator.File"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/tool/gen/table/{tableName}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "代码生成"
+                ],
+                "summary": "获取生成配置",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "表名",
+                        "name": "tableName",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/generator.Spec"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/tool/gen/tables": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "代码生成"
+                ],
+                "summary": "查询可生成代码的表",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "表名关键字",
+                        "name": "tableName",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/service.GenTable"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
         }
     },
     "definitions": {
+        "generator.Column": {
+            "type": "object",
+            "properties": {
+                "columnName": {
+                    "type": "string"
+                },
+                "editable": {
+                    "type": "boolean"
+                },
+                "goName": {
+                    "type": "string"
+                },
+                "goType": {
+                    "type": "string"
+                },
+                "inList": {
+                    "type": "boolean"
+                },
+                "jsonName": {
+                    "type": "string"
+                },
+                "label": {
+                    "type": "string"
+                },
+                "nullable": {
+                    "type": "boolean"
+                },
+                "primaryKey": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "generator.File": {
+            "type": "object",
+            "properties": {
+                "content": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                }
+            }
+        },
+        "generator.Spec": {
+            "type": "object",
+            "properties": {
+                "className": {
+                    "type": "string"
+                },
+                "columns": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/generator.Column"
+                    }
+                },
+                "moduleName": {
+                    "type": "string"
+                },
+                "tableName": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
         "handler.jobBody": {
             "type": "object",
             "properties": {
@@ -6027,6 +6276,17 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "cacheValue": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.GenTable": {
+            "type": "object",
+            "properties": {
+                "tableComment": {
+                    "type": "string"
+                },
+                "tableName": {
                     "type": "string"
                 }
             }

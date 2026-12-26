@@ -46,7 +46,7 @@ Day 4 页面依赖用户、角色、菜单及关联权限。本项目提供 `sql
 
 ```powershell
 docker cp sql/day4_dev_seed.sql ssc-mariadb:/tmp/day4_dev_seed.sql
-docker compose exec -T mariadb sh -c "mariadb -uroot -proot123 -D smart_supply_chain < /tmp/day4_dev_seed.sql"
+docker compose exec -T mariadb sh -c 'MYSQL_PWD="$MARIADB_ROOT_PASSWORD" mariadb -uroot -D smart_supply_chain < /tmp/day4_dev_seed.sql'
 ```
 
 初始化后使用 `admin` 和 `admin123` 登录

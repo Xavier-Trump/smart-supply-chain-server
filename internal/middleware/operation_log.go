@@ -66,7 +66,7 @@ func shouldLogOperation(method, route string) bool {
 		return true
 	}
 	switch route {
-	case "", "/flowable/task/returnList", "/flowable/task/nextFlowNode", "/flowable/task/nextFlowNodeByStart":
+	case "", "/tool/gen/preview", "/flowable/task/returnList", "/flowable/task/nextFlowNode", "/flowable/task/nextFlowNodeByStart":
 		return false
 	}
 	return method == http.MethodPost || method == http.MethodPut || method == http.MethodPatch || method == http.MethodDelete
@@ -89,6 +89,7 @@ var operationTitles = map[string]string{
 	"monitor/cache":       "缓存管理",
 	"monitor/job":         "定时任务",
 	"monitor/jobLog":      "任务日志",
+	"tool/gen":            "代码生成",
 	"flowable/definition": "流程定义",
 	"flowable/instance":   "流程实例",
 	"flowable/task":       "流程任务",
@@ -125,7 +126,7 @@ func operationType(method, route string) int {
 		return 7 // 强退
 	case strings.HasSuffix(route, "/importData"), strings.HasPrefix(route, "/flowable/definition/import"):
 		return 6 // 导入
-	case strings.HasSuffix(route, "/export"), strings.HasSuffix(route, "/importTemplate"):
+	case route == "/tool/gen/download", strings.HasSuffix(route, "/export"), strings.HasSuffix(route, "/importTemplate"):
 		return 5 // 导出
 	case strings.HasPrefix(route, "/system/role/authUser/"):
 		return 4 // 授权

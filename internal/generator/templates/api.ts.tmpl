@@ -1,0 +1,71 @@
+import type { ApiResponse, PageResponse } from '../../types/api'
+import { apiRequest } from '../../utils/request'
+
+/** [[.Title]]列表及详情结构 */
+export interface [[.ClassName]]Item {
+[[range .Columns]]  [[.JSONName]]: [[.TSType]]
+[[end]]}
+
+/** [[.Title]]分页查询参数 */
+export interface List[[.ClassName]]Query {
+  pageNum: number
+  pageSize: number
+}
+
+/** [[.Title]]可编辑表单字段 */
+export interface [[.ClassName]]Form {
+[[range .Writable]]  [[.JSONName]]: [[.TSType]]
+[[end]]}
+
+/** 新增[[.Title]]时允许提交的字段 */
+export interface Create[[.ClassName]]Payload {
+[[range .Writable]]  [[.JSONName]]: [[.TSType]]
+[[end]]}
+
+/** 修改[[.Title]]时的主键与可编辑字段 */
+export interface Update[[.ClassName]]Payload extends Create[[.ClassName]]Payload {
+  [[.Primary.JSONName]]: [[.Primary.TSType]]
+}
+
+/** 分页查询[[.Title]] */
+export function list[[.ClassName]](params: List[[.ClassName]]Query) {
+  return apiRequest<PageResponse<[[.ClassName]]Item>>({
+    method: 'get',
+    url: '/business/[[.ModuleName]]/list',
+    params,
+  })
+}
+
+/** 查询单条[[.Title]] */
+export function get[[.ClassName]](id: string) {
+  return apiRequest<ApiResponse<[[.ClassName]]Item>>({
+    method: 'get',
+    url: `/business/[[.ModuleName]]/${encodeURIComponent(id)}`,
+  })
+}
+
+/** 新增[[.Title]] */
+export function add[[.ClassName]](data: Create[[.ClassName]]Payload) {
+  return apiRequest<ApiResponse<null>>({
+    method: 'post',
+    url: '/business/[[.ModuleName]]',
+    data,
+  })
+}
+
+/** 修改[[.Title]] */
+export function update[[.ClassName]](data: Update[[.ClassName]]Payload) {
+  return apiRequest<ApiResponse<null>>({
+    method: 'put',
+    url: '/business/[[.ModuleName]]',
+    data,
+  })
+}
+
+/** 删除一条或多条[[.Title]] */
+export function delete[[.ClassName]](ids: string[]) {
+  return apiRequest<ApiResponse<null>>({
+    method: 'delete',
+    url: `/business/[[.ModuleName]]/${ids.map(encodeURIComponent).join(',')}`,
+  })
+}

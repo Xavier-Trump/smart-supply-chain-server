@@ -30,6 +30,7 @@ const componentMap: Record<string, () => Promise<{ default: Component }>> = {
   'monitor/cache/index': () => import('../views/monitor/cache/index.vue'),
   'monitor/job/index': () => import('../views/monitor/job/index.vue'),
   'monitor/jobLog/index': () => import('../views/monitor/jobLog/index.vue'),
+  'tool/gen/index': () => import('../views/tool/gen/index.vue'),
   'flowable/form/index': () => import('../views/flowable/form/index.vue'),
   'flowable/form/design': () => import('../views/flowable/form/design.vue'),
   'flowable/form/deploy': () => import('../views/flowable/form/deploy.vue'),

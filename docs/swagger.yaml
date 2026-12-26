@@ -1,5 +1,48 @@
 basePath: /
 definitions:
+  generator.Column:
+    properties:
+      columnName:
+        type: string
+      editable:
+        type: boolean
+      goName:
+        type: string
+      goType:
+        type: string
+      inList:
+        type: boolean
+      jsonName:
+        type: string
+      label:
+        type: string
+      nullable:
+        type: boolean
+      primaryKey:
+        type: boolean
+    type: object
+  generator.File:
+    properties:
+      content:
+        type: string
+      path:
+        type: string
+    type: object
+  generator.Spec:
+    properties:
+      className:
+        type: string
+      columns:
+        items:
+          $ref: '#/definitions/generator.Column'
+        type: array
+      moduleName:
+        type: string
+      tableName:
+        type: string
+      title:
+        type: string
+    type: object
   handler.jobBody:
     properties:
       concurrent:
@@ -623,6 +666,13 @@ definitions:
       cacheName:
         type: string
       cacheValue:
+        type: string
+    type: object
+  service.GenTable:
+    properties:
+      tableComment:
+        type: string
+      tableName:
         type: string
     type: object
 host: localhost:8080
@@ -3779,6 +3829,110 @@ paths:
       summary: 修改本人密码
       tags:
       - 个人中心
+  /tool/gen/download:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 生成配置
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/generator.Spec'
+      produces:
+      - application/zip
+      responses:
+        "200":
+          description: ZIP 压缩包
+          schema:
+            type: file
+      security:
+      - BearerAuth: []
+      summary: 打包下载生成代码
+      tags:
+      - 代码生成
+  /tool/gen/preview:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 生成配置
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/generator.Spec'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/generator.File'
+                  type: array
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 预览生成代码
+      tags:
+      - 代码生成
+  /tool/gen/table/{tableName}:
+    get:
+      parameters:
+      - description: 表名
+        in: path
+        name: tableName
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/generator.Spec'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 获取生成配置
+      tags:
+      - 代码生成
+  /tool/gen/tables:
+    get:
+      parameters:
+      - description: 表名关键字
+        in: query
+        name: tableName
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/service.GenTable'
+                  type: array
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 查询可生成代码的表
+      tags:
+      - 代码生成
 schemes:
 - http
 securityDefinitions:

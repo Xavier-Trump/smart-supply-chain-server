@@ -8,9 +8,9 @@ services:
     image: mariadb:10.11
     container_name: ssc-mariadb
     ports:
-      - "3307:3306"  # 本机 3307 → 容器内 3306（避免和你已有的 MySQL 冲突）
+      - "127.0.0.1:3307:3306"  # 本机 3307 → 容器内 3306（避免和你已有的 MySQL 冲突）
     environment:
-      MARIADB_ROOT_PASSWORD: root123
+      MARIADB_ROOT_PASSWORD: ${SSC_DEV_DB_PASSWORD:?set SSC_DEV_DB_PASSWORD in .env}
       MARIADB_DATABASE: smart_supply_chain
     volumes:
       - mariadb_data:/var/lib/mysql
@@ -25,11 +25,13 @@ services:
     image: redis:7-alpine
     container_name: ssc-redis
     ports:
-      - "6379:6379"
-    command: redis-server --requirepass root123
+      - "127.0.0.1:6379:6379"
+    environment:
+      REDISCLI_AUTH: ${SSC_DEV_REDIS_PASSWORD:?set SSC_DEV_REDIS_PASSWORD in .env}
+    command: ["sh", "-c", 'exec redis-server --requirepass "$$REDISCLI_AUTH"']
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "root123", "ping"]
+      test: ["CMD", "redis-cli", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5

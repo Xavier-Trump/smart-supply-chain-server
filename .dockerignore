@@ -1,0 +1,29 @@
+# 后端镜像采用白名单上下文，默认排除仓库内其他文件和目录
+*
+
+!go.mod
+!go.sum
+
+!cmd/
+!cmd/**
+
+!docs/
+docs/*
+!docs/docs.go
+
+!internal/
+!internal/**
+
+!pkg/
+!pkg/**
+
+!config/
+config/*
+!config/config.example.yaml
+
+!sql/
+sql/*
+!sql/*.sql
+
+# 测试文件不参与镜像构建
+**/*_test.go

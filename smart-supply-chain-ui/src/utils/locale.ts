@@ -40,6 +40,8 @@ const systemLabelTranslations: Record<string, string> = {
   缓存管理: 'Cache Management',
   定时任务: 'Scheduled Jobs',
   任务日志: 'Job Logs',
+  系统工具: 'System Tools',
+  代码生成: 'Code Generator',
   用户管理: 'User Management',
   角色管理: 'Role Management',
   菜单管理: 'Menu Management',

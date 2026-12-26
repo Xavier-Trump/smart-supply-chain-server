@@ -1,0 +1,17 @@
+# 前端镜像采用白名单上下文，避免复制本地依赖、产物及非构建文件
+*
+
+!package.json
+!package-lock.json
+!index.html
+!tsconfig.json
+!tsconfig.app.json
+!tsconfig.node.json
+!vite.config.ts
+!nginx.conf
+
+!public/
+!public/**
+
+!src/
+!src/**

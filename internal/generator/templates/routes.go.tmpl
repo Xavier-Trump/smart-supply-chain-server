@@ -1,0 +1,19 @@
+package main
+
+import (
+	"github.com/Xavier-Trump/smart-supply-chain-server/internal/handler"
+	"github.com/Xavier-Trump/smart-supply-chain-server/internal/middleware"
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+)
+
+// register[[.ClassName]]Routes 注册[[.Title]]接口，调用后由认证路由组统一保护。
+func register[[.ClassName]]Routes(auth *gin.RouterGroup, db *gorm.DB) {
+	h := handler.New[[.ClassName]]Handler(db)
+	group := auth.Group("[[.RoutePrefix]]")
+	group.GET("/list", middleware.RequirePermission("[[.ListPermission]]"), h.List)
+	group.GET("/:id", middleware.RequirePermission("[[.QueryPermission]]"), h.Get)
+	group.POST("", middleware.RequirePermission("[[.AddPermission]]"), h.Add)
+	group.PUT("", middleware.RequirePermission("[[.EditPermission]]"), h.Edit)
+	group.DELETE("/:ids", middleware.RequirePermission("[[.RemovePermission]]"), h.Remove)
+}

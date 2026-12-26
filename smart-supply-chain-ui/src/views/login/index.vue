@@ -14,7 +14,7 @@ const formRef = ref<FormInstance>()
 const submitting = ref(false)
 const captchaEnabled = ref(true)
 const captchaImage = ref('')
-const form = reactive({ username: 'admin', password: 'admin123', code: '', uuid: '' })
+const form = reactive({ username: '', password: '', code: '', uuid: '' })
 const rules = computed<FormRules<typeof form>>(() => ({
   username: [{ required: true, message: t('login.usernameRequired'), trigger: 'blur' }],
   password: [{ required: true, message: t('login.passwordRequired'), trigger: 'blur' }],

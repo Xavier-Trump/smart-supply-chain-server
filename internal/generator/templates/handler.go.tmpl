@@ -1,0 +1,180 @@
+package handler
+
+import (
+	"errors"
+	"log"
+	"math"
+	"net/http"
+	"strconv"
+	"strings"
+[[if .NeedHandlerTime]]	"time"
+[[end]]
+	"github.com/Xavier-Trump/smart-supply-chain-server/internal/model"
+	"github.com/Xavier-Trump/smart-supply-chain-server/pkg/response"
+	"github.com/Xavier-Trump/smart-supply-chain-server/pkg/utils/conv"
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+)
+
+// [[.ClassName]]Handler 提供 [[.Title]] 的分页查询与增删改接口。
+type [[.ClassName]]Handler struct {
+	db *gorm.DB
+}
+
+// New[[.ClassName]]Handler 创建业务表请求处理器。
+func New[[.ClassName]]Handler(db *gorm.DB) *[[.ClassName]]Handler {
+	return &[[.ClassName]]Handler{db: db}
+}
+
+type create[[.ClassName]]Request struct {
+[[range .Writable]]	[[.GoName]] [[.ModelGoType]] `json:"[[.JSONName]]"`
+[[end]]}
+
+type update[[.ClassName]]Request struct {
+	[[.Primary.GoName]] [[.Primary.GoType]] `json:"[[.Primary.JSONTag]]"`
+[[range .Writable]]	[[.GoName]] [[.ModelGoType]] `json:"[[.JSONName]]"`
+[[end]]}
+
+// List 分页查询[[.Title]]。
+func (h *[[.ClassName]]Handler) List(c *gin.Context) {
+	page, err := conv.ParseInt(c.Query("pageNum"), 1)
+	if err != nil || page <= 0 {
+		c.JSON(http.StatusOK, response.Error("pageNum 参数格式错误"))
+		return
+	}
+	size, err := conv.ParseInt(c.Query("pageSize"), 10)
+	if err != nil || size <= 0 || page-1 > math.MaxInt/size {
+		c.JSON(http.StatusOK, response.Error("pageSize 参数格式错误"))
+		return
+	}
+
+	var total int64
+	if err := h.db.WithContext(c.Request.Context()).Model(&model.[[.ClassName]]{}).Count(&total).Error; err != nil {
+		write[[.ClassName]]Error(c, "查询[[.Title]]列表", err)
+		return
+	}
+	rows := make([]model.[[.ClassName]], 0)
+	err = h.db.WithContext(c.Request.Context()).
+		Model(&model.[[.ClassName]]{}).
+		Order("`[[.Primary.ColumnName]]` DESC").
+		Offset((page - 1) * size).
+		Limit(size).
+		Find(&rows).Error
+	if err != nil {
+		write[[.ClassName]]Error(c, "查询[[.Title]]列表", err)
+		return
+	}
+	c.JSON(http.StatusOK, response.Page(total, rows))
+}
+
+// Get 查询单条[[.Title]]。
+func (h *[[.ClassName]]Handler) Get(c *gin.Context) {
+[[if eq .Primary.GoType "uint64"]]	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil || id == 0 {
+[[else]]	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+[[end]]		c.JSON(http.StatusOK, response.Error("主键参数格式错误"))
+		return
+	}
+
+	var item model.[[.ClassName]]
+	err = h.db.WithContext(c.Request.Context()).
+		Where("`[[.Primary.ColumnName]]` = ?", id).
+		First(&item).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		c.JSON(http.StatusOK, response.Error("数据不存在"))
+		return
+	}
+	if err != nil {
+		write[[.ClassName]]Error(c, "查询[[.Title]]详情", err)
+		return
+	}
+	c.JSON(http.StatusOK, response.Success(item))
+}
+
+// Add 新增一条[[.Title]]，请求体只包含显式允许编辑的字段。
+func (h *[[.ClassName]]Handler) Add(c *gin.Context) {
+	var request create[[.ClassName]]Request
+	if err := c.ShouldBindJSON(&request); err != nil {
+		c.JSON(http.StatusOK, response.Error("请求参数格式错误"))
+		return
+	}
+	values := map[string]any{
+[[range .Writable]]		"[[.ColumnName]]": request.[[.GoName]],
+[[end]]	}
+	err := h.db.WithContext(c.Request.Context()).
+		Model(&model.[[.ClassName]]{}).
+		Create(values).Error
+	if err != nil {
+		write[[.ClassName]]Error(c, "新增[[.Title]]", err)
+		return
+	}
+	c.JSON(http.StatusOK, response.Success(nil))
+}
+
+// Edit 修改一条[[.Title]]，更新语句始终带主键条件。
+func (h *[[.ClassName]]Handler) Edit(c *gin.Context) {
+	var request update[[.ClassName]]Request
+	if err := c.ShouldBindJSON(&request); err != nil {
+		c.JSON(http.StatusOK, response.Error("请求参数格式错误"))
+		return
+	}
+	if request.[[.Primary.GoName]] <= 0 {
+		c.JSON(http.StatusOK, response.Error("主键参数格式错误"))
+		return
+	}
+	updates := map[string]any{
+[[range .Writable]]		"[[.ColumnName]]": request.[[.GoName]],
+[[end]]	}
+	err := h.db.WithContext(c.Request.Context()).
+		Model(&model.[[.ClassName]]{}).
+		Where("`[[.Primary.ColumnName]]` = ?", request.[[.Primary.GoName]]).
+		Updates(updates).Error
+	if err != nil {
+		write[[.ClassName]]Error(c, "修改[[.Title]]", err)
+		return
+	}
+	c.JSON(http.StatusOK, response.Success(nil))
+}
+
+// Remove 批量删除[[.Title]]，只有解析出有效主键后才执行带条件删除。
+func (h *[[.ClassName]]Handler) Remove(c *gin.Context) {
+	rawIDs := strings.TrimSpace(c.Param("ids"))
+	if rawIDs == "" {
+		c.JSON(http.StatusOK, response.Error("主键参数格式错误"))
+		return
+	}
+	parts := strings.Split(rawIDs, ",")
+[[if eq .Primary.GoType "uint64"]]	ids := make([]uint64, 0, len(parts))
+	for _, part := range parts {
+		id, err := strconv.ParseUint(strings.TrimSpace(part), 10, 64)
+		if err != nil || id == 0 {
+			c.JSON(http.StatusOK, response.Error("主键参数格式错误"))
+			return
+		}
+		ids = append(ids, id)
+	}
+[[else]]	ids := make([]int64, 0, len(parts))
+	for _, part := range parts {
+		id, err := strconv.ParseInt(strings.TrimSpace(part), 10, 64)
+		if err != nil || id <= 0 {
+			c.JSON(http.StatusOK, response.Error("主键参数格式错误"))
+			return
+		}
+		ids = append(ids, id)
+	}
+[[end]]
+	err := h.db.WithContext(c.Request.Context()).
+		Where("`[[.Primary.ColumnName]]` IN ?", ids).
+		Delete(&model.[[.ClassName]]{}).Error
+	if err != nil {
+		write[[.ClassName]]Error(c, "删除[[.Title]]", err)
+		return
+	}
+	c.JSON(http.StatusOK, response.Success(nil))
+}
+
+func write[[.ClassName]]Error(c *gin.Context, action string, err error) {
+	log.Printf("[ERROR] %s失败: %v", action, err)
+	c.JSON(http.StatusOK, response.Error("系统繁忙，请稍后再试"))
+}

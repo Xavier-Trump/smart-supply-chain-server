@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/captcha"
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/config"
@@ -81,6 +82,13 @@ func main() {
 		&model.SysJob{}, &model.SysJobLog{},
 	); err != nil {
 		log.Fatalf("数据库迁移失败: %v", err)
+	}
+
+	// 整套容器首次启动时初始化空库，已有环境按需执行增量菜单脚本。
+	if os.Getenv("SSC_INIT") == "true" {
+		if err := database.SeedEmpty(database.DB, os.Getenv("SSC_ADMIN_PASSWORD")); err != nil {
+			log.Fatalf("初始化系统数据失败: %v", err)
+		}
 	}
 
 	// 连接 Redis
@@ -163,6 +171,7 @@ func main() {
 		"refreshConfigCache": configSvc.RefreshConfigCache,
 	})
 	jobHandler := handler.NewJobHandler(jobSvc)
+	genHandler := handler.NewGenHandler(service.NewGenService(repository.NewGenRepo(database.DB)))
 	// 个人中心（第四阶段 Day 13.7）
 	profileRepo := repository.NewProfileRepo(database.DB)
 	profileSvc := service.NewProfileService(profileRepo)
@@ -172,6 +181,9 @@ func main() {
 	authMiddleware := middleware.NewAuthMiddleware(tokenSvc)
 
 	// 注册路由
+	if config.Cfg.Server.Mode == gin.ReleaseMode {
+		gin.SetMode(gin.ReleaseMode)
+	}
 	r := gin.New()
 	// 访问日志只记录路由模板，避免写入查询参数和在线会话标识
 	r.Use(func(c *gin.Context) {
@@ -336,6 +348,13 @@ func main() {
 	auth.DELETE("/monitor/jobLog/clean", middleware.RequirePermission("monitor:job:remove"), jobHandler.LogClean)
 	auth.DELETE("/monitor/jobLog/:jobLogIds", middleware.RequirePermission("monitor:job:remove"), jobHandler.LogRemove)
 	auth.POST("/monitor/jobLog/export", middleware.RequirePermission("monitor:job:export"), jobHandler.LogExport)
+
+	// 代码生成器只读取表结构，预览、下载分别鉴权
+	gen := auth.Group("/tool/gen", middleware.RequirePermission("tool:gen:list"))
+	gen.GET("/tables", genHandler.Tables)
+	gen.GET("/table/:tableName", genHandler.Table)
+	gen.POST("/preview", middleware.RequirePermission("tool:gen:preview"), genHandler.Preview)
+	gen.POST("/download", middleware.RequirePermission("tool:gen:code"), genHandler.Download)
 
 	// 工作流引擎路由（第二阶段 Day 5-6）
 	// 流程定义管理 —— 固定路径必须在 :id 通配路由之前注册
