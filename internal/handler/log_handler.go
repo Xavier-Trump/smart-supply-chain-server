@@ -48,7 +48,7 @@ func (h *LogHandler) LoginList(c *gin.Context) {
 	if !ok {
 		return
 	}
-	page, size, ok := parseLogPage(c)
+	page, size, ok := parsePageParams(c)
 	if !ok {
 		return
 	}
@@ -88,7 +88,7 @@ func (h *LogHandler) LoginExport(c *gin.Context) {
 			item.Browser, item.OS, logStatusLabel(item.Status), item.Msg, item.LoginTime.Format(time.DateTime),
 		})
 	}
-	writeLogExcel(c, "登录日志", headers, rows)
+	writeExcelFile(c, "登录日志", headers, rows)
 }
 
 // LoginRemove 批量删除登录日志
@@ -159,7 +159,7 @@ func (h *LogHandler) OperList(c *gin.Context) {
 	if !ok {
 		return
 	}
-	page, size, ok := parseLogPage(c)
+	page, size, ok := parsePageParams(c)
 	if !ok {
 		return
 	}
@@ -202,7 +202,7 @@ func (h *LogHandler) OperExport(c *gin.Context) {
 			item.OperTime.Format(time.DateTime), strconv.FormatInt(item.CostTime, 10),
 		})
 	}
-	writeLogExcel(c, "操作日志", headers, rows)
+	writeExcelFile(c, "操作日志", headers, rows)
 }
 
 // OperRemove 批量删除操作日志
@@ -297,7 +297,8 @@ func logTime(c *gin.Context, key string) (time.Time, error) {
 	return t, err
 }
 
-func parseLogPage(c *gin.Context) (int, int, bool) {
+// parsePageParams 日志与流程管理列表共用的分页参数校验
+func parsePageParams(c *gin.Context) (int, int, bool) {
 	page, err := conv.ParseInt(c.Query("pageNum"), 1)
 	if err != nil || page <= 0 {
 		c.JSON(http.StatusOK, response.Error("pageNum 参数格式错误"))
@@ -332,10 +333,12 @@ func logStatusLabel(status string) string {
 	return "失败"
 }
 
-func writeLogExcel(c *gin.Context, title string, headers []string, rows [][]string) {
+// writeExcelFile 将筛选结果导出为 Excel 附件
+func writeExcelFile(c *gin.Context, title string, headers []string, rows [][]string) {
 	data, err := excel.ExportExcel(headers, rows, title)
 	if err != nil {
-		writeLogResult(c, "导出"+title, nil, err)
+		log.Printf("[ERROR] 导出%s失败: %v", title, err)
+		c.JSON(http.StatusOK, response.Error("系统繁忙，请稍后再试"))
 		return
 	}
 	c.Header("Content-Disposition", "attachment; filename="+title+".xlsx")

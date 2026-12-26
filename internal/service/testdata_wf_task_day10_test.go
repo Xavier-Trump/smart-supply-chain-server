@@ -539,7 +539,7 @@ func TestClaimTask_AlreadyMine(t *testing.T) {
 }
 
 // TestClaimTask_OK 验证候选人正常认领
-// 校验 UpdateTaskAssignee 的 UPDATE 被真实执行
+// 校验 ClaimTask 的条件 UPDATE 被真实执行
 func TestClaimTask_OK(t *testing.T) {
 	svc, mock := newSqlMockService(t)
 	createTime := time.Now().Add(-10 * time.Minute)
@@ -554,8 +554,8 @@ func TestClaimTask_OK(t *testing.T) {
 		CreateTime:        &createTime,
 	})
 	mock.ExpectBegin()
-	mock.ExpectExec(regexp.QuoteMeta("UPDATE `wf_task` SET `assignee`=? WHERE id = ?")).
-		WithArgs("101", "task_1").
+	mock.ExpectExec(regexp.QuoteMeta("UPDATE `wf_task` SET `assignee`=? WHERE id = ? AND status = ? AND assignee = ? AND FIND_IN_SET(?, candidates) > 0")).
+		WithArgs("101", "task_1", model.TaskStatusTodo, "", "101").
 		WillReturnResult(sqlmock.NewResult(1, 1))
 	mock.ExpectCommit()
 	c := newTaskTestContext(&model.LoginUser{UserID: 101})
@@ -620,8 +620,8 @@ func TestUnclaimTask_OK(t *testing.T) {
 		CreateTime:        &createTime,
 	})
 	mock.ExpectBegin()
-	mock.ExpectExec(regexp.QuoteMeta("UPDATE `wf_task` SET `assignee`=? WHERE id = ?")).
-		WithArgs("", "task_1").
+	mock.ExpectExec(regexp.QuoteMeta("UPDATE `wf_task` SET `assignee`=? WHERE id = ? AND status = ? AND assignee = ? AND candidates <> ''")).
+		WithArgs("", "task_1", model.TaskStatusTodo, "101").
 		WillReturnResult(sqlmock.NewResult(1, 1))
 	mock.ExpectCommit()
 	c := newTaskTestContext(&model.LoginUser{UserID: 101})

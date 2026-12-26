@@ -32,10 +32,11 @@
 
 零外部工作流引擎依赖，覆盖完整生命周期：
 
-- **流程定义**：BPMN XML / JSON 导入、版本管理、流程图读取、挂起与激活。
-- **流程实例**：发起、我发起的、撤销、取消。
+- **流程定义**：BPMN XML / JSON 导入、版本管理、流程图读取、挂起与激活。已有实例的定义保留供历史查询。
+- **流程实例**：发起、我发起的、撤回、取消。详情页通过 Vue Flow 展示当前节点、已办节点，支持平移、缩放和流转记录查询。
+- **表达式与监听器管理**：支持筛选、增删改查、启停状态和 Excel 导出。管理页按文本保存表达式及监听器配置。
 - **任务流转**：待办 / 已办、通过、驳回、退回、转办、委派、签收 / 反签收、加签 / 减签、流转轨迹查询、下一节点预判。
-- **审批人解析**：支持 BPMN 扩展属性、表达式解析、自定义函数及运行时动态指定；启动时可自动跳过发起人节点。
+- **审批人解析**：支持 BPMN 扩展属性、表达式解析、自定义函数及运行时动态指定。启动时可自动跳过发起人节点。多人共享一条待办，任一办理人可完成。串行会签及带完成条件的会签会在预览和推进时提示暂不支持。
 
 ### 动态表单
 
@@ -51,7 +52,7 @@
 | 工作流引擎 | 自研 BPMN 解析与执行引擎，`expr-lang/expr` 表达式求值 |
 | 接口文档 | Swagger（`swag` 注解生成） |
 | 辅助组件 | `base64Captcha`（验证码）、`excelize`（Excel 读写） |
-| 前端 | Vue 3、TypeScript、Element Plus、Pinia、Vue Router、Vite |
+| 前端 | Vue 3、TypeScript、Element Plus、Pinia、Vue Router、Vue Flow、Vite |
 | 测试 | Go 标准库测试（`miniredis`、`go-sqlmock`）、Vitest、`@vue/test-utils` |
 | 容器环境 | `docker-compose`（MariaDB 10.11 + Redis 7） |
 
@@ -133,7 +134,14 @@ mysql -h 127.0.0.1 -P 3307 -u root -p smart_supply_chain < sql/day13_dict_seed.s
 mysql -h 127.0.0.1 -P 3307 -u root -p smart_supply_chain < sql/day13_system_menu.sql
 ```
 
-脚本默认把新增菜单授权给超级管理员角色。已登录的用户需退出后重新登录以加载菜单和权限。
+Day 14 依赖 Day 12 的流程管理目录和 Day 13 的状态字典。已有环境先启动一次新版后端创建 `sys_expression` 和 `sys_listener` 表，再依次导入流程菜单、表达式与监听器菜单及字典。
+
+```bash
+mysql -h 127.0.0.1 -P 3307 -u root -p smart_supply_chain < sql/day14_flow_menu.sql
+mysql -h 127.0.0.1 -P 3307 -u root -p smart_supply_chain < sql/day14_catalog_menu.sql
+```
+
+脚本默认把新增菜单授权给超级管理员角色。已登录的用户需退出后重新登录以加载菜单和权限。普通角色发起时还需要流程定义列表、表单查询和任务查询权限，办理时需要表单查询、任务查询及任务办理权限。详情页读取实例、流程图和流转记录分别需要实例查询、流程定义查询和任务列表权限。
 
 ### 5. 启动后端服务
 
@@ -174,6 +182,7 @@ Vite 已配置将 `/dev-api` 代理至 `http://localhost:8080`，本地开发无
 | `/login`、`/logout`、`/getInfo`、`/getRouters` | 登录、退出、用户信息和动态路由 |
 | `/system/user/profile` | 个人资料、密码和头像 |
 | `/system/dict`、`/system/config`、`/system/notice` | 字典、参数和通知公告 |
+| `/system/expression`、`/system/listener` | 流程表达式和监听器管理 |
 | `/monitor/logininfor`、`/monitor/operlog`、`/monitor/online` | 登录日志、操作日志和在线用户 |
 | `/system/user`、`dept`、`role`、`menu`、`post` | 系统管理（完整前缀为 `/system/*`） |
 | `/flowable/definition/*` | 流程定义 |

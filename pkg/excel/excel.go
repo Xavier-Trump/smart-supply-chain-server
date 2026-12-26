@@ -20,20 +20,58 @@ func ExportExcel(headers []string, rows [][]string, sheetName string) ([]byte, e
 	if err != nil {
 		return nil, fmt.Errorf("创建工作表失败: %w", err)
 	}
-	f.DeleteSheet("Sheet1")
+	if err := f.DeleteSheet("Sheet1"); err != nil {
+		return nil, fmt.Errorf("删除默认工作表失败: %w", err)
+	}
 	f.SetActiveSheet(index)
+
+	maxColumn, maxRow := 0, 0
 
 	// 写入表头
 	for colIdx, header := range headers {
-		cell, _ := excelize.CoordinatesToCellName(colIdx+1, 1)
-		f.SetCellValue(sheetName, cell, header)
+		column := colIdx + 1
+		cell, err := excelize.CoordinatesToCellName(column, 1)
+		if err != nil {
+			return nil, fmt.Errorf("生成表头单元格名称失败: %w", err)
+		}
+		if err := f.SetCellValue(sheetName, cell, header); err != nil {
+			return nil, fmt.Errorf("写入表头失败: %w", err)
+		}
+		if column > maxColumn {
+			maxColumn = column
+		}
+		maxRow = 1
 	}
 
 	// 写入数据行
 	for rowIdx, row := range rows {
+		rowNumber := rowIdx + 2 // 数据从第2行开始
 		for colIdx, val := range row {
-			cell, _ := excelize.CoordinatesToCellName(colIdx+1, rowIdx+2) // 数据从第2行开始
-			f.SetCellValue(sheetName, cell, val)
+			column := colIdx + 1
+			cell, err := excelize.CoordinatesToCellName(column, rowNumber)
+			if err != nil {
+				return nil, fmt.Errorf("生成数据单元格名称失败: %w", err)
+			}
+			if err := f.SetCellValue(sheetName, cell, val); err != nil {
+				return nil, fmt.Errorf("写入数据失败: %w", err)
+			}
+			if column > maxColumn {
+				maxColumn = column
+			}
+			if rowNumber > maxRow {
+				maxRow = rowNumber
+			}
+		}
+	}
+
+	// 根据实际写入的最大行列更新工作表范围
+	if maxColumn > 0 && maxRow > 0 {
+		lastCell, err := excelize.CoordinatesToCellName(maxColumn, maxRow)
+		if err != nil {
+			return nil, fmt.Errorf("生成工作表范围失败: %w", err)
+		}
+		if err := f.SetSheetDimension(sheetName, "A1:"+lastCell); err != nil {
+			return nil, fmt.Errorf("设置工作表范围失败: %w", err)
 		}
 	}
 

@@ -80,6 +80,8 @@ var operationTitles = map[string]string{
 	"system/post":         "岗位管理",
 	"system/config":       "参数管理",
 	"system/notice":       "通知公告",
+	"system/expression":   "流程表达式",
+	"system/listener":     "流程监听器",
 	"system/dict":         "字典管理",
 	"monitor/logininfor":  "登录日志",
 	"monitor/operlog":     "操作日志",

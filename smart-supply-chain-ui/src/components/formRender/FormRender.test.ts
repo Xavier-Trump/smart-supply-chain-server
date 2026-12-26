@@ -106,14 +106,25 @@ describe('FormRender 渲染', () => {
     expect(wrapper.findAllComponents(ElCheckbox)).toHaveLength(2)
   })
 
-  it('html-text 渲染 v-html 内容且不产生 el-form-item', () => {
+  it('html-text 保留文本排版且不产生 el-form-item', () => {
     const wrapper = mountForm({
       widgetList: [
         baseWidget({ id: 'tip', type: 'html-text', options: { htmlContent: '<p>使用说明</p>' } }),
       ],
     })
-    expect(wrapper.find('.html-text').text()).toContain('使用说明')
+    expect(wrapper.get('.html-text p').text()).toBe('使用说明')
     expect(wrapper.findComponent(ElFormItem).exists()).toBe(false)
+  })
+
+  it('表单说明只重建允许的标签，去除事件、样式、链接和脚本', () => {
+    const htmlContent = '<p onclick="x()"><strong style="display:none">注意</strong><br>' +
+      '<a href="https://example.org">说明</a><img src="x" onerror="x()"><script>不可见</script></p>'
+    const wrapper = mountForm({ widgetList: [baseWidget({ type: 'html-text', options: { htmlContent } })] })
+    const text = wrapper.get('.html-text')
+    expect(text.get('strong').text()).toBe('注意')
+    expect(text.find('br').exists()).toBe(true)
+    expect(text.text()).toBe('注意说明')
+    expect(text.find('a,img,script,[onclick],[onerror],[style]').exists()).toBe(false)
   })
 
   it('card 容器内嵌套的子字段也正常渲染', () => {
@@ -169,6 +180,27 @@ describe('FormRender 校验', () => {
     })
     const rules = rulesOf(wrapper)
     expect(rules.email).toBeUndefined()
+  })
+
+  it('隐藏、嵌套只读及重复的历史字段不触发必填校验', async () => {
+    const child = baseWidget({ id: 'past', options: { required: true } })
+    const wrapper = mountForm({ widgetList: [
+      baseWidget({ type: 'card', options: { disabled: true }, widgetList: [child] }),
+      child,
+      baseWidget({ id: 'hidden', options: { hidden: true, required: true } }),
+    ] })
+    expect(wrapper.findAll('input')).toHaveLength(1)
+    expect(wrapper.get('input').element.disabled).toBe(true)
+    expect(rulesOf(wrapper)).toEqual({})
+    await expect(wrapper.vm.validate()).resolves.toEqual({})
+    wrapper.getComponent(ElInput).vm.$emit('update:modelValue', '修改历史值')
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+  })
+
+  it('整表只读时取消嵌套必填校验', () => {
+    const child = baseWidget({ id: 'memo', options: { required: true } })
+    const wrapper = mountForm({ widgetList: [baseWidget({ type: 'card', widgetList: [child] })] }, {}, true)
+    expect(rulesOf(wrapper)).toEqual({})
   })
 })
 

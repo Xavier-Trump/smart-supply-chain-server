@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -12,7 +14,6 @@ import (
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/model"
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/repository"
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 )
 
 // 任务相关的业务哨兵错误
@@ -78,9 +79,9 @@ type FlowCommentDTO struct {
 }
 
 // FlowRecordDTO 流程流转记录单条 DTO，对标原项目 FlowTaskServiceImpl.flowRecord()
-// 由 wf_historic_activity 表记录组装而成，只展示用户任务节点
+// 由已结束的历史活动和当前待办组装，只展示用户任务节点
 type FlowRecordDTO struct {
-	TaskID       string          `json:"taskId"`       // 任务ID（历史活动记录ID）
+	TaskID       string          `json:"taskId"`       // 任务ID（已办为历史活动记录ID）
 	TaskName     string          `json:"taskName"`     // 节点名称
 	ActivityID   string          `json:"activityId"`   // BPMN 节点ID
 	ActivityType string          `json:"activityType"` // 节点类型 userTask/startEvent/endEvent
@@ -131,22 +132,6 @@ func (s *WfTaskService) buildExprEnv(variables map[string]interface{}) map[strin
 		return bpmn.BuildEnv(variables, s.flowElFunc.EnvMap())
 	}
 	return bpmn.BuildEnv(variables, nil)
-}
-
-// applyTaskAssignment 按节点的分配模式与时机，把审批人写入任务（待办创建的统一入口）
-// assignee 模式 → task.Assignee；candidateUsers/candidateGroups 模式 → task.Candidates
-// 内部复用 bpmn.ResolveApprovers，候选组展开通过 s.groupToUsers 查库实现
-func (s *WfTaskService) applyTaskAssignment(task *model.Task, target *bpmn.FlowElement, variables map[string]interface{}) {
-	env := s.buildExprEnv(variables)
-	assignee, candidates, err := bpmn.ResolveApprovers(target, env, s.groupToUsers)
-	if err != nil {
-		log.Printf("[WARN] 节点 %s 审批人解析失败: %v，任务将无人认领", target.ID, err)
-		return
-	}
-	task.Assignee = assignee
-	if len(candidates) > 0 {
-		task.Candidates = strings.Join(candidates, ",")
-	}
 }
 
 // groupToUsers 候选组角色展开，委托给 FlowElBuilder 的查库实现
@@ -274,12 +259,11 @@ func (s *WfTaskService) GetTaskInfo(taskID string) (*model.Task, error) {
 // GetFlowRecord 查询流程流转记录，对标原项目 FlowTaskServiceImpl.flowRecord()
 //
 // 入参：procInsId 流程实例ID
-// 数据来源：wf_historic_activity 表（对标 act_hi_actinst）
+// 数据来源：wf_historic_activity 已结束的活动与 wf_task 当前待办
 // 与原项目的差异（简化模型的取舍）：
 //  1. 只保留"用户任务节点"一条记录（原项目会签/多实例会拆成多条 act_hi_actinst，我们对标 FlowTaskDto 语义按任务节点展示）
 //  2. 审批意见直接取历史活动的 Comment 字段，并附上意见类别标识（按原项目 FlowComment 枚举：1正常 2退回 3驳回 4委派 5转办 6终止）
 //  3. 不做"候选办理人"（candidate）展示——我们的候选人是任务创建时写死的 CandidateUsers，无历史身份链路表可查，故不返回该字段
-//  4. 不做 deployId 表单联动（该功能属于表单子系统，Day 9.4 只实现流转记录）
 //
 // 排序：按活动开始时间倒序（最新在前），与原项目 orderByHistoricActivityInstanceStartTime().desc() 一致
 func (s *WfTaskService) GetFlowRecord(procInsID string) ([]FlowRecordDTO, error) {
@@ -300,15 +284,32 @@ func (s *WfTaskService) GetFlowRecord(procInsID string) ([]FlowRecordDTO, error)
 		return nil, errors.New("系统繁忙，请稍后再试")
 	}
 
-	// 4. 组装流转记录 DTO，只展示用户任务节点（与原项目只处理 taskId 非空的活动一致）
-	result := make([]FlowRecordDTO, 0, len(histActivities))
+	// 4. 旧数据中开始、结束各写一条活动，当前办理人以实际待办为准
+	active, err := s.instRepo.ListActiveTasksByInstance(procInsID)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]FlowRecordDTO, 0, len(histActivities)+len(active))
+	for _, task := range active {
+		result = append(result, s.buildFlowRecordDTO(&model.HistoricActivity{
+			ID:           task.ID,
+			ActivityID:   task.TaskDefinitionKey,
+			ActivityName: task.Name,
+			ActivityType: model.ActivityTypeUserTask,
+			Assignee:     task.Assignee,
+			StartTime:    task.CreateTime,
+		}))
+	}
 	for i := range histActivities {
 		ha := &histActivities[i]
-		if ha.ActivityType != model.ActivityTypeUserTask {
-			continue
+		if ha.ActivityType == model.ActivityTypeUserTask && ha.EndTime != nil {
+			result = append(result, s.buildFlowRecordDTO(ha))
 		}
-		result = append(result, s.buildFlowRecordDTO(ha))
 	}
+	sort.SliceStable(result, func(i, j int) bool {
+		a, b := result[i].CreateTime, result[j].CreateTime
+		return a != nil && (b == nil || a.After(*b))
+	})
 	return result, nil
 }
 
@@ -410,10 +411,11 @@ func (s *WfTaskService) RejectTask(c *gin.Context, taskID string, comment string
 		return err
 	}
 	assigneeStr := fmt.Sprintf("%d", loginUser.UserID)
-	if task.Assignee != "" && task.Assignee != assigneeStr {
-		if !containsAssignee(task.Assignee, assigneeStr) {
-			return errors.New("你不是当前任务的办理人，无法驳回")
-		}
+	if !containsAssignee(task.Assignee, assigneeStr) {
+		return errors.New("你不是当前任务的办理人，无法驳回")
+	}
+	if task.DelegationState == model.DelegationPending {
+		return errors.New("委派中的任务只能归还")
 	}
 
 	// 3. 获取流程定义 → 解析 BPMN
@@ -450,13 +452,25 @@ func (s *WfTaskService) RejectTask(c *gin.Context, taskID string, comment string
 		return fmt.Errorf("查询历史活动记录失败: %w", err)
 	}
 
-	// 目标节点集合：串行场景命中 1 个，并行分支场景可能命中多个（所有分支最后一次都经过的父级）
+	// 6. 只重建实际经过的最近节点，不能把未命中的排他分支也变成待办
+	targetIds := visitedParents(histActivities, task.TaskDefinitionKey, parentIDSet)
+	targets := filterInnermostTargets(bpmnModel, targetIds)
+	return s.moveBack(task, bpmnModel, targets, assigneeStr, "驳回: "+comment)
+}
+
+// visitedParents 取最近一轮经过的父节点，委派、归还和转办都属于同一次任务执行
+func visitedParents(histActivities []model.HistoricActivity, currentID string, parentIDSet map[string]bool) []string {
 	var targetIds []string
-	// 已遇到的当前节点次数：0=未遇到 1=当前节点自己(末尾) 2=上次经过当前节点(循环边界)
 	currentNodeCount := 0
 	for i := len(histActivities) - 1; i >= 0; i-- {
 		ha := histActivities[i]
-		if ha.ActivityID == task.TaskDefinitionKey {
+		if ha.ActivityType != model.ActivityTypeUserTask {
+			continue
+		}
+		if ha.ActivityID == currentID {
+			if ha.EndTime != nil {
+				continue
+			}
 			currentNodeCount++
 			if currentNodeCount == 2 {
 				// 第二次遇到当前节点 → 说明已越过最后一次循环范围，停止
@@ -465,132 +479,11 @@ func (s *WfTaskService) RejectTask(c *gin.Context, taskID string, comment string
 			continue
 		}
 		// 非当前节点：若是父级节点，说明最后一次经过了这个点，需要退回这个点
-		if parentIDSet[ha.ActivityID] && ha.ActivityType == model.ActivityTypeUserTask {
+		if parentIDSet[ha.ActivityID] && ha.EndTime != nil {
 			targetIds = append(targetIds, ha.ActivityID)
 		}
 	}
-
-	// 历史记录中没有明确目标 → 兜底取所有父级节点（并行分支全退回）
-	if len(targetIds) == 0 {
-		for _, pt := range parentTasks {
-			targetIds = append(targetIds, pt.ID)
-		}
-	}
-
-	// 去重：与原项目 act_hi_taskinst 一行记录一个任务执行不同，
-	// 我们的模型每个任务执行会产生 start+complete 两条历史记录，节点 key 会重复出现
-	targetIds = dedupeStrings(targetIds)
-
-	// 6. 计算需要被撤回的当前活跃节点集合 currentIds，并做多对多边界校验
-	// 对标原项目 taskReject()：取一个父级任务，沿出口连线向下 DFS，
-	// 与运行中任务节点 key 比对，找出所有需要撤回的子任务
-	// 查询流程实例下所有待办任务（运行中的任务）
-	activeTasks, err := s.instRepo.ListActiveTasksByInstance(task.ProcessInstanceID)
-	if err != nil {
-		return fmt.Errorf("查询运行中任务失败: %w", err)
-	}
-	// 运行中任务节点 key 集合，供向下遍历比对用
-	runTaskKeyList := make([]string, 0, len(activeTasks))
-	for _, at := range activeTasks {
-		runTaskKeyList = append(runTaskKeyList, at.TaskDefinitionKey)
-	}
-
-	// 取其中一个父级任务作为向下遍历起点（原项目注释：后续要么存在公共网关，要么就是串行公共线路）
-	var currentIds []string
-	if len(parentTasks) > 0 {
-		childTasks := bpmnModel.FindChildUserTasks(parentTasks[0].ID, runTaskKeyList)
-		for _, ct := range childTasks {
-			currentIds = append(currentIds, ct.ID)
-		}
-	}
-	// 去重：同一节点可能被多条汇合连线指向，避免计数虚高影响多对多判定
-	currentIds = dedupeStrings(currentIds)
-
-	// 多对多校验：并行网关之前必须存在唯一用户任务节点
-	// 当目标节点与撤回节点都多于 1 个时，跳转关系无法确定，拒绝驳回
-	// 对标原项目：if (targetIds.size() > 1 && currentIds.size() > 1) throw new CustomException("任务出现多对多情况，无法撤回")
-	if len(targetIds) > 1 && len(currentIds) > 1 {
-		return ErrRejectManyToMany
-	}
-
-	log.Printf("[INFO] 驳回: task=%s → target=%v, currentIds=%v", task.TaskDefinitionKey, targetIds, currentIds)
-
-	// 7. 完成当前任务 + 记录驳回历史
-	now := time.Now()
-	_ = s.instRepo.CompleteTask(taskID)
-	_ = s.instRepo.SaveHistoricActivity(&model.HistoricActivity{
-		ID:                fmt.Sprintf("act_%s_%s_reject_%d", task.ProcessInstanceID, task.TaskDefinitionKey, now.UnixNano()),
-		ProcessInstanceID: task.ProcessInstanceID,
-		ActivityID:        task.TaskDefinitionKey,
-		ActivityName:      task.Name,
-		ActivityType:      model.ActivityTypeUserTask,
-		Assignee:          assigneeStr,
-		StartTime:         task.CreateTime,
-		EndTime:           &now,
-		Comment:           "驳回: " + comment,
-	})
-
-	// 8. 撤回需撤回的活跃任务（currentIds 命中的待办任务 + 当前任务本身已完成）
-	// 仅撤回 currentIds 圈定的并行分支任务；串行场景 currentIds 只有当前任务自己，不额外撤回
-	for _, at := range activeTasks {
-		if at.ID == taskID {
-			continue
-		}
-		if containsString(currentIds, at.TaskDefinitionKey) {
-			_ = s.instRepo.CompleteTask(at.ID)
-			log.Printf("[INFO] 驳回时撤回并行任务: %s (%s)", at.ID, at.Name)
-		}
-	}
-
-	// 9. 在驳回目标节点创建新的待办任务
-	// 只重建"最内层"的目标节点，对标原项目 moveSingleActivityIdToActivityIds 的多目标重建语义：
-	//   - 1对多（并行块）：task_a/task_b 互为兄弟无祖先关系 → 所有分支都重建，重新进入并行块
-	//   - 串行多级驳回：task_apply→task_manager 是祖先关系 → 只重建最近的 task_manager，
-	//     避免串行流程同时出现两个活跃任务导致后续重复创建
-	//   - 1对1 / 多对1：目标只有 1 个，正常重建
-	recreateTargets := filterInnermostTargets(bpmnModel, targetIds)
-	if len(recreateTargets) == 0 {
-		// 兜底：过滤异常时至少重建一个目标，保证流程可继续
-		recreateTargets = []string{targetIds[0]}
-	}
-	recreateTime := time.Now()
-
-	for _, targetNodeID := range recreateTargets {
-		targetEl := bpmnModel.FlowElements[targetNodeID]
-		targetName := targetNodeID
-		if targetEl != nil {
-			targetName = targetEl.Name
-		}
-		newTask := model.Task{
-			ID:                fmt.Sprintf("task_%s_%s_%s", task.ProcessInstanceID, targetNodeID, uuid.New().String()[:8]),
-			ProcessInstanceID: task.ProcessInstanceID,
-			TaskDefinitionKey: targetNodeID,
-			Name:              targetName,
-			Status:            model.TaskStatusTodo,
-			CreateTime:        &recreateTime,
-		}
-		// 保持原来的审批人分配方式（统一按分配模式/时机解析，覆盖候选模式）
-		if targetEl != nil {
-			allVars, _ := s.instRepo.GetProcessVariables(task.ProcessInstanceID)
-			s.applyTaskAssignment(&newTask, targetEl, allVars)
-		}
-		_ = s.instRepo.SaveTask(&newTask)
-
-		// 记录新节点开始的历史
-		_ = s.instRepo.SaveHistoricActivity(&model.HistoricActivity{
-			ID:                fmt.Sprintf("act_%s_%s_%d", task.ProcessInstanceID, targetNodeID, recreateTime.UnixNano()),
-			ProcessInstanceID: task.ProcessInstanceID,
-			ActivityID:        targetNodeID,
-			ActivityName:      targetName,
-			ActivityType:      model.ActivityTypeUserTask,
-			Assignee:          newTask.Assignee,
-			StartTime:         &recreateTime,
-		})
-		log.Printf("[INFO] 驳回重建目标任务: %s（%s）", targetNodeID, targetName)
-	}
-
-	log.Printf("[INFO] 驳回成功: 任务 %s 驳回到 %v", taskID, recreateTargets)
-	return nil
+	return dedupeStrings(targetIds)
 }
 
 // FilterInnermostTargets 从驳回目标集合中筛出"最内层"节点（不是其它目标的祖先）
@@ -653,30 +546,7 @@ func (s *WfTaskService) FindReturnableTasks(taskID string) ([]NextNodeInfo, erro
 	// 使用 FindReturnableUserTasks 取所有路径交集，而非 FindParentUserTasks 取并集
 	returnableTasks := bpmnModel.FindReturnableUserTasks(task.TaskDefinitionKey)
 
-	// 加载流程变量，用于解析退回节点的审批人分配
-	allVars, _ := s.instRepo.GetProcessVariables(task.ProcessInstanceID)
-	env := s.buildExprEnv(allVars)
-
-	var result []NextNodeInfo
-	for _, pt := range returnableTasks {
-		info := NextNodeInfo{
-			NodeID:   pt.ID,
-			NodeName: pt.Name,
-			Type:     pt.UserType,
-			DataType: pt.DataType,
-			Vars:     "approval",
-		}
-		// 解析退回节点的审批人分配（只读），供前端展示
-		assignee, candidates, err := bpmn.ResolveApprovers(pt, env, s.groupToUsers)
-		if err != nil {
-			log.Printf("[WARN] 退回预览节点 %s 审批人解析失败: %v", pt.ID, err)
-		} else {
-			info.Assignee = assignee
-			info.Candidates = strings.Join(candidates, ",")
-		}
-		result = append(result, info)
-	}
-	return result, nil
+	return s.previousAssignments(s.instRepo, pi, returnableTasks)
 }
 
 // ReturnTask 退回任务，对标原项目 FlowTaskServiceImpl.taskReturn()
@@ -710,10 +580,11 @@ func (s *WfTaskService) ReturnTask(c *gin.Context, taskID, targetKey, comment st
 		return err
 	}
 	assigneeStr := fmt.Sprintf("%d", loginUser.UserID)
-	if task.Assignee != "" && task.Assignee != assigneeStr {
-		if !containsAssignee(task.Assignee, assigneeStr) {
-			return errors.New("你不是当前任务的办理人，无法退回")
-		}
+	if !containsAssignee(task.Assignee, assigneeStr) {
+		return errors.New("你不是当前任务的办理人，无法退回")
+	}
+	if task.DelegationState == model.DelegationPending {
+		return errors.New("委派中的任务只能归还")
 	}
 
 	// 3. 获取流程定义 → 解析 BPMN
@@ -744,58 +615,12 @@ func (s *WfTaskService) ReturnTask(c *gin.Context, taskID, targetKey, comment st
 		return errors.New("当前节点相对于目标节点，不属于串行关系，无法退回")
 	}
 
-	now := time.Now()
-
-	// 5. 完成当前任务 + 记录退回历史
-	_ = s.instRepo.CompleteTask(taskID)
-	_ = s.instRepo.SaveHistoricActivity(&model.HistoricActivity{
-		ID:                fmt.Sprintf("act_%s_%s_return_%d", task.ProcessInstanceID, task.TaskDefinitionKey, now.UnixNano()),
-		ProcessInstanceID: task.ProcessInstanceID,
-		ActivityID:        task.TaskDefinitionKey,
-		ActivityName:      task.Name,
-		ActivityType:      model.ActivityTypeUserTask,
-		Assignee:          assigneeStr,
-		StartTime:         task.CreateTime,
-		EndTime:           &now,
-		Comment:           "退回: " + comment,
-	})
-
-	// 6. 撤回目标节点之后的所有活跃任务（并行场景）
-	activeTasks, _ := s.instRepo.ListActiveTasksByInstance(task.ProcessInstanceID)
-	for _, at := range activeTasks {
-		if at.ID != taskID {
-			_ = s.instRepo.CompleteTask(at.ID)
-			log.Printf("[INFO] 退回时撤回并行任务: %s (%s)", at.ID, at.Name)
+	for _, node := range bpmnModel.FindReturnableUserTasks(task.TaskDefinitionKey) {
+		if node.ID == targetKey && node.ID != task.TaskDefinitionKey {
+			return s.moveBack(task, bpmnModel, []string{targetKey}, assigneeStr, "退回: "+comment)
 		}
 	}
-
-	// 7. 在目标节点重建待办任务
-	newTask := model.Task{
-		ID:                fmt.Sprintf("task_%s_%s_%s", task.ProcessInstanceID, targetKey, uuid.New().String()[:8]),
-		ProcessInstanceID: task.ProcessInstanceID,
-		TaskDefinitionKey: targetKey,
-		Name:              targetEl.Name,
-		Status:            model.TaskStatusTodo,
-		CreateTime:        &now,
-	}
-	// 保持目标节点原来的审批人分配方式（统一按分配模式/时机解析，覆盖候选模式）
-	allVars, _ := s.instRepo.GetProcessVariables(task.ProcessInstanceID)
-	s.applyTaskAssignment(&newTask, targetEl, allVars)
-	_ = s.instRepo.SaveTask(&newTask)
-
-	// 记录目标节点开始的历史
-	_ = s.instRepo.SaveHistoricActivity(&model.HistoricActivity{
-		ID:                fmt.Sprintf("act_%s_%s_%d", task.ProcessInstanceID, targetKey, now.UnixNano()),
-		ProcessInstanceID: task.ProcessInstanceID,
-		ActivityID:        targetKey,
-		ActivityName:      targetEl.Name,
-		ActivityType:      model.ActivityTypeUserTask,
-		Assignee:          newTask.Assignee,
-		StartTime:         &now,
-	})
-
-	log.Printf("[INFO] 退回成功: 任务 %s 退回到 %s（%s）", taskID, targetKey, targetEl.Name)
-	return nil
+	return errors.New("目标节点不在可退回列表中")
 }
 
 // DelegateTask 委派任务，对标原项目 FlowTaskServiceImpl.delegateTask()
@@ -825,19 +650,20 @@ func (s *WfTaskService) DelegateTask(c *gin.Context, taskID, delegateUserID stri
 		return err
 	}
 	assigneeStr := fmt.Sprintf("%d", loginUser.UserID)
-	if task.Assignee != "" && task.Assignee != assigneeStr {
-		if !containsAssignee(task.Assignee, assigneeStr) {
-			return errors.New("你不是当前任务的办理人，无法委派")
-		}
+	if !containsAssignee(task.Assignee, assigneeStr) {
+		return errors.New("你不是当前任务的办理人，无法委派")
+	}
+	if task.DelegationState == model.DelegationPending {
+		return errors.New("委派中的任务只能归还")
 	}
 
 	// 3. 校验被委派人存在且不是自己
 	delegateID, err := strconv.ParseInt(delegateUserID, 10, 64)
-	if err != nil {
+	if err != nil || delegateID <= 0 {
 		return errors.New("被委派人ID格式不正确")
 	}
 	delegateUser, err := s.userRepo.GetByID(delegateID)
-	if err != nil || delegateUser.UserID == 0 {
+	if err != nil || delegateUser.UserID == 0 || delegateUser.Status == "1" {
 		return errors.New("被委派人不存在")
 	}
 	if delegateID == loginUser.UserID {
@@ -892,10 +718,8 @@ func (s *WfTaskService) ResolveTask(c *gin.Context, taskID string) error {
 		return err
 	}
 	assigneeStr := fmt.Sprintf("%d", loginUser.UserID)
-	if task.Assignee != "" && task.Assignee != assigneeStr {
-		if !containsAssignee(task.Assignee, assigneeStr) {
-			return errors.New("你不是当前任务的办理人，无法归还")
-		}
+	if !containsAssignee(task.Assignee, assigneeStr) {
+		return errors.New("你不是当前任务的办理人，无法归还")
 	}
 
 	return s.resolveTaskInternal(task, loginUser.NickName)
@@ -964,19 +788,20 @@ func (s *WfTaskService) TransferTask(c *gin.Context, taskID, newAssigneeID strin
 		return err
 	}
 	assigneeStr := fmt.Sprintf("%d", loginUser.UserID)
-	if task.Assignee != "" && task.Assignee != assigneeStr {
-		if !containsAssignee(task.Assignee, assigneeStr) {
-			return errors.New("你不是当前任务的办理人，无法转办")
-		}
+	if !containsAssignee(task.Assignee, assigneeStr) {
+		return errors.New("你不是当前任务的办理人，无法转办")
+	}
+	if task.DelegationState == model.DelegationPending {
+		return errors.New("委派中的任务只能归还")
 	}
 
 	// 3. 校验新办理人存在且不是自己
 	newAssigneeIDInt, err := strconv.ParseInt(newAssigneeID, 10, 64)
-	if err != nil {
+	if err != nil || newAssigneeIDInt <= 0 {
 		return errors.New("新办理人ID格式不正确")
 	}
 	newAssigneeUser, err := s.userRepo.GetByID(newAssigneeIDInt)
-	if err != nil || newAssigneeUser.UserID == 0 {
+	if err != nil || newAssigneeUser.UserID == 0 || newAssigneeUser.Status == "1" {
 		return errors.New("新办理人不存在")
 	}
 	if newAssigneeIDInt == loginUser.UserID {
@@ -1012,7 +837,7 @@ func (s *WfTaskService) TransferTask(c *gin.Context, taskID, newAssigneeID strin
 //
 // 业务逻辑：
 //  1. 校验任务存在且为待办
-//  2. 校验任务可认领（有候选人，或尚未被认领）
+//  2. 校验任务可认领（有候选人，且尚未被认领）
 //  3. 校验当前用户在候选人列表中
 //  4. assignee = 当前用户
 func (s *WfTaskService) ClaimTask(c *gin.Context, taskID string) error {
@@ -1040,14 +865,12 @@ func (s *WfTaskService) ClaimTask(c *gin.Context, taskID string) error {
 	}
 
 	// 校验当前用户在候选人列表中
-	if task.Candidates != "" {
-		if !containsAssignee(task.Candidates, assigneeStr) {
-			return errors.New("你不是该任务的候选人，无法认领")
-		}
+	if !containsAssignee(task.Candidates, assigneeStr) {
+		return errors.New("你不是该任务的候选人，无法认领")
 	}
 
 	// 认领：assignee = 当前用户
-	if err := s.taskRepo.UpdateTaskAssignee(taskID, assigneeStr); err != nil {
+	if err := s.taskRepo.ClaimTask(taskID, assigneeStr); err != nil {
 		return fmt.Errorf("认领任务失败: %w", err)
 	}
 
@@ -1078,6 +901,10 @@ func (s *WfTaskService) UnclaimTask(c *gin.Context, taskID string) error {
 	}
 	assigneeStr := fmt.Sprintf("%d", loginUser.UserID)
 
+	if task.DelegationState == model.DelegationPending {
+		return errors.New("委派中的任务只能归还")
+	}
+
 	// 只能取消自己的认领
 	if task.Assignee != assigneeStr {
 		return errors.New("你不是当前任务的办理人，无法取消认领")
@@ -1089,7 +916,7 @@ func (s *WfTaskService) UnclaimTask(c *gin.Context, taskID string) error {
 	}
 
 	// 取消认领：assignee 清空，回到候选人池
-	if err := s.taskRepo.UpdateTaskAssignee(taskID, ""); err != nil {
+	if err := s.taskRepo.UnclaimTask(taskID, assigneeStr); err != nil {
 		return fmt.Errorf("取消认领失败: %w", err)
 	}
 
@@ -1127,10 +954,11 @@ func (s *WfTaskService) AddSign(c *gin.Context, taskID string, userIDs []string)
 		return err
 	}
 	assigneeStr := fmt.Sprintf("%d", loginUser.UserID)
-	if task.Assignee != "" && task.Assignee != assigneeStr {
-		if !containsAssignee(task.Assignee, assigneeStr) {
-			return errors.New("你不是当前任务的办理人，无法加签")
-		}
+	if !containsAssignee(task.Assignee, assigneeStr) {
+		return errors.New("你不是当前任务的办理人，无法加签")
+	}
+	if task.DelegationState == model.DelegationPending {
+		return errors.New("委派中的任务只能归还")
 	}
 
 	// 3. 校验并过滤加签用户
@@ -1221,10 +1049,11 @@ func (s *WfTaskService) RemoveSign(c *gin.Context, taskID, removeUserID string) 
 		return err
 	}
 	assigneeStr := fmt.Sprintf("%d", loginUser.UserID)
-	if task.Assignee != "" && task.Assignee != assigneeStr {
-		if !containsAssignee(task.Assignee, assigneeStr) {
-			return errors.New("你不是当前任务的办理人，无法减签")
-		}
+	if !containsAssignee(task.Assignee, assigneeStr) {
+		return errors.New("你不是当前任务的办理人，无法减签")
+	}
+	if task.DelegationState == model.DelegationPending {
+		return errors.New("委派中的任务只能归还")
 	}
 
 	// 3. 解析入参用户ID，校验用户存在且不是自己
@@ -1310,11 +1139,8 @@ func (s *WfTaskService) CompleteTask(c *gin.Context, taskID string, comment stri
 		return err
 	}
 	assigneeStr := fmt.Sprintf("%d", loginUser.UserID)
-	if task.Assignee != "" && task.Assignee != assigneeStr {
-		// 会签场景下 assignee 可能是逗号分隔列表，模糊匹配
-		if !containsAssignee(task.Assignee, assigneeStr) {
-			return errors.New("你不是当前任务的办理人，无法审批")
-		}
+	if !containsAssignee(task.Assignee, assigneeStr) {
+		return errors.New("你不是当前任务的办理人，无法审批")
 	}
 
 	// 2.5 委派状态检查：被委派人点"审批通过"时，自动归还给原办理人，流程不前进
@@ -1327,164 +1153,33 @@ func (s *WfTaskService) CompleteTask(c *gin.Context, taskID string, comment stri
 		return nil
 	}
 
-	now := time.Now()
-
-	// 3. 完成当前任务
-	_ = s.instRepo.CompleteTask(taskID)
-
-	// 4. 记录审批通过的历史活动
-	activity := &model.HistoricActivity{
-		ID:                fmt.Sprintf("act_%s_%s_%d", task.ProcessInstanceID, task.TaskDefinitionKey, now.UnixNano()),
-		ProcessInstanceID: task.ProcessInstanceID,
-		ActivityID:        task.TaskDefinitionKey,
-		ActivityName:      task.Name,
-		ActivityType:      model.ActivityTypeUserTask,
-		Assignee:          assigneeStr,
-		StartTime:         task.CreateTime,
-		EndTime:           &now,
-		Comment:           comment,
-	}
-	_ = s.instRepo.SaveHistoricActivity(activity)
-
-	// 5. 保存新传入的流程变量
-	if variables != nil {
-		for name, val := range variables {
-			pv := model.ProcessVariable{
-				ID:                fmt.Sprintf("var_%s_%s_%d", task.ProcessInstanceID, name, now.UnixNano()),
-				ProcessInstanceID: task.ProcessInstanceID,
-				Name:              name,
-				Value:             fmt.Sprintf("%v", val),
-			}
-			_ = s.instRepo.SaveProcessVariable(&pv)
+	// 3. 串行推进同一实例，任何一步失败都回滚，保留原待办
+	return s.instRepo.Transaction(func(tx *repository.WfInstanceRepo) error {
+		pi, err := tx.LockProcessInstance(task.ProcessInstanceID)
+		if err != nil {
+			return err
 		}
-	}
-
-	// 6. 合并所有流程变量（用于网关条件计算）
-	allVars, err := s.instRepo.GetProcessVariables(task.ProcessInstanceID)
-	if err != nil {
-		log.Printf("[WARN] 查询流程变量失败: %v，将使用空变量集合", err)
-		allVars = make(map[string]interface{})
-	}
-
-	// 7. 获取流程定义 → 解析 BPMN → 沿图递归创建下一节点
-	pi, err := s.instRepo.GetProcessInstanceByID(task.ProcessInstanceID)
-	if err != nil {
-		return fmt.Errorf("查询流程实例失败: %w", err)
-	}
-
-	pd, err := s.defRepo.GetProcessDefinitionByID(pi.ProcessDefinitionID)
-	if err != nil {
-		return fmt.Errorf("查询流程定义失败: %w", err)
-	}
-
-	bpmnModel, err := bpmn.Parse(pd.BPMNXML)
-	if err != nil {
-		return fmt.Errorf("解析 BPMN 失败: %w", err)
-	}
-
-	// 8. 沿当前节点出口递归穿透，收集创建的下一节点信息
-	hasNext := s.forwardWalk(bpmnModel, task.TaskDefinitionKey, allVars, task.ProcessInstanceID, &now)
-
-	if !hasNext {
-		// 没有下一节点 → 流程自然结束
-		if err := s.instRepo.EndProcessInstanceComplete(task.ProcessInstanceID); err != nil {
-			log.Printf("[WARN] 结束流程实例失败: %v", err)
+		if pi.Status != model.InstanceStatusRunning {
+			return errors.New("流程已结束")
 		}
-		endActivity := &model.HistoricActivity{
-			ID:                fmt.Sprintf("act_%s_end_%d", task.ProcessInstanceID, now.UnixNano()),
-			ProcessInstanceID: task.ProcessInstanceID,
-			ActivityID:        "__end__",
-			ActivityName:      "流程结束",
-			ActivityType:      model.ActivityTypeEndEvent,
-			StartTime:         &now,
-			EndTime:           &now,
+		if err := tx.FinishPendingTask(task, assigneeStr); err != nil {
+			return err
 		}
-		_ = s.instRepo.SaveHistoricActivity(endActivity)
-		log.Printf("[INFO] 流程 %s 审批通过，流程结束", task.ProcessInstanceID)
-	}
-
-	log.Printf("[INFO] 任务 %s（%s）审批通过，办理人: %s", taskID, task.Name, loginUser.NickName)
-	return nil
-}
-
-// forwardWalk 从当前 BPMN 节点出发，沿 SequenceFlow 递归穿透网关，创建 UserTask 待办任务
-// 返回 true 表示找到了下一节点（或穿透网关后找到了），false 表示到达结束事件
-//
-// 递归规则：
-//   - UserTask：创建一条待办任务记录 → 返回 true
-//   - EndEvent：跳过，不创建任何记录 → 返回 false
-//   - ExclusiveGateway：计算每条出口连线的条件，匹配的继续递归
-//   - ParallelGateway：所有出口分支同时递归，只要有一条返回 true 就是 true
-func (s *WfTaskService) forwardWalk(bpmnModel *bpmn.BPMNModel, currentID string, variables map[string]interface{}, procInstID string, now *time.Time) bool {
-	outFlows := bpmnModel.GetOutgoingSequenceFlows(currentID)
-	if len(outFlows) == 0 {
-		// 没有出口连线——可能是直接结束
-		return false
-	}
-
-	hasAnyNext := false
-	for _, sf := range outFlows {
-		// 计算条件表达式——不满足则跳过这条分支
-		pass, err := bpmn.EvalCondition(sf.ConditionExpression, variables)
-		if err != nil || !pass {
-			continue
+		now := time.Now()
+		if err := saveTaskActivity(tx, task, assigneeStr, comment, &now); err != nil {
+			return err
 		}
-
-		target := bpmnModel.GetFlowElement(sf.TargetRef)
-		if target == nil {
-			continue
+		changes := maps.Clone(variables)
+		delete(changes, model.VarNameInitiator)
+		if err := saveFlowVariables(tx, pi.ID, changes); err != nil {
+			return err
 		}
-
-		switch target.Type {
-		case bpmn.ElementTypeUserTask:
-			// 创建新的待办任务
-			task := model.Task{
-				ID:                fmt.Sprintf("task_%s_%s_%s", procInstID, target.ID, uuid.New().String()[:8]),
-				ProcessInstanceID: procInstID,
-				TaskDefinitionKey: target.ID,
-				Name:              target.Name,
-				FormKey:           target.FormKey,
-				Status:            model.TaskStatusTodo,
-				CreateTime:        now,
-			}
-			// 统一解析审批人分配（三种模式 × 两种时机）：
-			//   assignee 模式 → task.Assignee（含 ${INITIATOR} / ${flowEl.findDeptLeader(INITIATOR)} 表达式求值）
-			//   candidateUsers/candidateGroups 模式 → task.Candidates 候选池（认领后才有办理人）
-			//   未配置分配 → 均留空，任务等待认领
-			s.applyTaskAssignment(&task, target, variables)
-			_ = s.instRepo.SaveTask(&task)
-
-			// 创建节点开始的空历史记录（等审批完成后 end_time 被填充）
-			_ = s.instRepo.SaveHistoricActivity(&model.HistoricActivity{
-				ID:                fmt.Sprintf("act_%s_%s_%d", procInstID, target.ID, now.UnixNano()),
-				ProcessInstanceID: procInstID,
-				ActivityID:        target.ID,
-				ActivityName:      target.Name,
-				ActivityType:      model.ActivityTypeUserTask,
-				Assignee:          task.Assignee,
-				StartTime:         now,
-			})
-
-			hasAnyNext = true
-
-		case bpmn.ElementTypeEndEvent:
-			// 到达结束节点，不创建任务，返回 false 让调用方决定是否结束流程
-			// nothing to do
-
-		case bpmn.ElementTypeExclusiveGateway:
-			// 排他网关：递归穿透
-			if s.forwardWalk(bpmnModel, target.ID, variables, procInstID, now) {
-				hasAnyNext = true
-			}
-
-		case bpmn.ElementTypeParallelGateway:
-			// 并行网关：所有分支都递归，互不干扰
-			if s.forwardWalk(bpmnModel, target.ID, variables, procInstID, now) {
-				hasAnyNext = true
-			}
+		graph, assignments, active, err := s.nextAssignments(tx, pi, task, changes)
+		if err != nil {
+			return err
 		}
-	}
-	return hasAnyNext
+		return advanceProcess(tx, pi, graph, assignments, active)
+	})
 }
 
 // ContainsAssignee 检查 assignee 字符串中是否包含指定用户ID（逗号分隔场景）
@@ -1585,29 +1280,17 @@ func (s *WfTaskService) PreviewNextNodes(c *gin.Context, taskID string) ([]NextN
 		return nil, ErrTaskNotFound
 	}
 
-	// 获取流程变量
-	allVars, _ := s.instRepo.GetProcessVariables(task.ProcessInstanceID)
-	if allVars == nil {
-		allVars = make(map[string]interface{})
-	}
-
-	// 获取流程实例 → 流程定义 → 解析 BPMN
 	pi, err := s.instRepo.GetProcessInstanceByID(task.ProcessInstanceID)
 	if err != nil {
-		return nil, fmt.Errorf("查询流程实例失败: %w", err)
+		return nil, err
 	}
-	pd, err := s.defRepo.GetProcessDefinitionByID(pi.ProcessDefinitionID)
-	if err != nil {
-		return nil, fmt.Errorf("查询流程定义失败: %w", err)
+	var changes map[string]interface{}
+	if c != nil {
+		value, _ := c.Get("previewVariables")
+		changes, _ = value.(map[string]interface{})
 	}
-	bpmnModel, err := bpmn.Parse(pd.BPMNXML)
-	if err != nil {
-		return nil, fmt.Errorf("解析 BPMN 失败: %w", err)
-	}
-
-	// 只读遍历收集下一节点信息
-	nodes := s.collectNextNodes(bpmnModel, task.TaskDefinitionKey, allVars)
-	return nodes, nil
+	_, assignments, _, err := s.nextAssignments(s.instRepo, pi, task, changes)
+	return assignments, err
 }
 
 // PreviewNextNodesByStart 发起流程时获取下一节点预览，对标原项目 FlowTaskServiceImpl.getNextFlowNodeByStart()
@@ -1622,121 +1305,23 @@ func (s *WfTaskService) PreviewNextNodesByStart(defID string, variables map[stri
 		return nil, fmt.Errorf("解析 BPMN 失败: %w", err)
 	}
 
-	if variables == nil {
-		variables = make(map[string]interface{})
+	env := s.buildExprEnv(variables)
+	_, nodes, err := startUserTasks(bpmnModel, env)
+	if err != nil {
+		return nil, err
 	}
-
-	// 从开始事件出发，先跳到第一个 UserTask
-	startEvent := bpmnModel.GetStartEvent()
-	if startEvent == nil {
-		return nil, fmt.Errorf("流程定义缺少开始事件")
-	}
-
-	firstTask := s.findFirstUserTaskByModel(bpmnModel, startEvent.ID)
-	if firstTask == nil {
-		return nil, fmt.Errorf("无法找到第一个用户任务节点")
-	}
-
-	// 从第一个 UserTask 开始，收集下一节点
-	nodes := s.collectNextNodes(bpmnModel, firstTask.ID, variables)
-	return nodes, nil
+	return nodeAssignments(nodes, env, variables, s.groupToUsers)
 }
 
 // NextNodeInfo 下一节点预览信息（只读不写库）
 type NextNodeInfo struct {
-	NodeID     string `json:"nodeKey"`  // BPMN 节点ID
-	NodeName   string `json:"nodeName"` // 节点名称
-	Type       string `json:"type"`     // 审批人分配模式 assignee/candidateUsers/candidateGroups
-	DataType   string `json:"dataType"` // 分配时机 fixed=设计时固定 dynamic=运行时指定
-	Vars       string `json:"vars"`     // 流程变量名（用于前端动态指定审批人时的字段 key）
+	NodeID     string `json:"nodeKey"`    // BPMN 节点ID
+	NodeName   string `json:"nodeName"`   // 节点名称
+	Type       string `json:"type"`       // 审批人分配模式 assignee/candidateUsers/candidateGroups
+	DataType   string `json:"dataType"`   // 分配时机 fixed=设计时固定 dynamic=运行时指定
+	Vars       string `json:"vars"`       // 流程变量名（用于前端动态指定审批人时的字段 key）
 	Assignee   string `json:"assignee"`   // 已解析的指定审批人（assignee 模式，表达式已求值）
 	Candidates string `json:"candidates"` // 已解析的候选人列表（候选模式，逗号分隔）
-}
-
-// collectNextNodes 只读遍历——沿 BPMN 图递归穿透网关收集下一层 UserTask 信息
-// 除返回节点基础属性外，还按分配模式/时机解析审批人（assignee 或 candidates），
-// 供前端在预览阶段展示"谁将收到这个任务"，对标原项目 getFlowAttribute + ResolveAssignee
-func (s *WfTaskService) collectNextNodes(bpmnModel *bpmn.BPMNModel, currentID string, variables map[string]interface{}) []NextNodeInfo {
-	var result []NextNodeInfo
-
-	outFlows := bpmnModel.GetOutgoingSequenceFlows(currentID)
-	for _, sf := range outFlows {
-		pass, err := bpmn.EvalCondition(sf.ConditionExpression, variables)
-		if err != nil || !pass {
-			continue
-		}
-
-		target := bpmnModel.GetFlowElement(sf.TargetRef)
-		if target == nil {
-			continue
-		}
-
-		switch target.Type {
-		case bpmn.ElementTypeUserTask:
-			info := NextNodeInfo{
-				NodeID:   target.ID,
-				NodeName: target.Name,
-				Type:     target.UserType,
-				DataType: target.DataType,
-				Vars:     "approval",
-			}
-
-			// 会签节点：前端按多实例变量选人
-			if target.MultiInstance != nil {
-				info.Vars = target.MultiInstance.Collection
-				info.Type = "multiInstance"
-				info.DataType = "dynamic"
-			} else {
-				// 非会签节点：解析审批人分配（只读，不写库）
-				// dynamic 模式下前端已把审批人写入 approval 变量，这里直接展示解析结果
-				assignee, candidates, err := bpmn.ResolveApprovers(target, s.buildExprEnv(variables), s.groupToUsers)
-				if err != nil {
-					log.Printf("[WARN] 预览节点 %s 审批人解析失败: %v", target.ID, err)
-				} else {
-					info.Assignee = assignee
-					info.Candidates = strings.Join(candidates, ",")
-				}
-			}
-
-			result = append(result, info)
-
-		case bpmn.ElementTypeExclusiveGateway:
-			result = append(result, s.collectNextNodes(bpmnModel, target.ID, variables)...)
-
-		case bpmn.ElementTypeParallelGateway:
-			result = append(result, s.collectNextNodes(bpmnModel, target.ID, variables)...)
-		}
-	}
-	return result
-}
-
-// findFirstUserTaskByModel 从开始事件出发，找第一个 UserTask（无条件跳过，用于发起流程预览）
-func (s *WfTaskService) findFirstUserTaskByModel(bpmnModel *bpmn.BPMNModel, currentID string) *bpmn.FlowElement {
-	visited := make(map[string]bool)
-	return s.findFirstTaskDFS(bpmnModel, currentID, visited)
-}
-
-func (s *WfTaskService) findFirstTaskDFS(bpmnModel *bpmn.BPMNModel, currentID string, visited map[string]bool) *bpmn.FlowElement {
-	if visited[currentID] {
-		return nil
-	}
-	visited[currentID] = true
-
-	current := bpmnModel.GetFlowElement(currentID)
-	if current != nil && current.Type == bpmn.ElementTypeUserTask {
-		return current
-	}
-
-	outFlows := bpmnModel.GetOutgoingSequenceFlows(currentID)
-	for _, sf := range outFlows {
-		if sf.ConditionExpression != "" {
-			continue // 发起预览时跳过带条件的分支
-		}
-		if result := s.findFirstTaskDFS(bpmnModel, sf.TargetRef, visited); result != nil {
-			return result
-		}
-	}
-	return nil
 }
 
 // GetDate 将毫秒时长格式化为可读字符串

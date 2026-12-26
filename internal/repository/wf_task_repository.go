@@ -20,8 +20,8 @@ func NewWfTaskRepo(db *gorm.DB) *WfTaskRepo {
 }
 
 // ListTodoTasks 待办列表查询（分页）
-// assignee 使用 LIKE 模糊匹配，因为会签场景下 assignee 可以是逗号分隔的多用户列表（如 "101,103"）
-// candidates 匹配候选人池：认领前 assignee 为空，候选人也应在待办列表可见
+// 使用 FIND_IN_SET 精确匹配逗号分隔的用户列表，避免用户 1 误匹配用户 11
+// 已认领任务仅当前办理人可见，未认领任务仅候选人可见
 // keyword 按流程定义名称搜索，需 JOIN wf_process_instance + wf_process_definition
 func (r *WfTaskRepo) ListTodoTasks(userID int64, keyword string, page, pageSize int) ([]model.Task, int64, error) {
 	var total int64
@@ -31,7 +31,7 @@ func (r *WfTaskRepo) ListTodoTasks(userID int64, keyword string, page, pageSize 
 	userStr := fmt.Sprintf("%d", userID)
 	query := r.db.Model(&model.Task{}).
 		Where("wf_task.status = ?", model.TaskStatusTodo).
-		Where("wf_task.assignee LIKE ? OR wf_task.candidates LIKE ?", "%"+userStr+"%", "%"+userStr+"%")
+		Where("FIND_IN_SET(?, wf_task.assignee) > 0 OR (wf_task.assignee = '' AND FIND_IN_SET(?, wf_task.candidates) > 0)", userStr, userStr)
 
 	if keyword != "" {
 		query = query.
@@ -96,6 +96,38 @@ func (r *WfTaskRepo) GetTaskByID(taskID string) (*model.Task, error) {
 func (r *WfTaskRepo) UpdateTaskAssignee(taskID string, assignee string) error {
 	return r.db.Model(&model.Task{}).Where("id = ?", taskID).
 		Update("assignee", assignee).Error
+}
+
+// ClaimTask 原子认领任务
+// 仅待办、未认领且当前用户在候选人列表中时更新，避免并发认领覆盖他人
+func (r *WfTaskRepo) ClaimTask(taskID string, assignee string) error {
+	result := r.db.Model(&model.Task{}).
+		Where("id = ? AND status = ? AND assignee = ? AND FIND_IN_SET(?, candidates) > 0",
+			taskID, model.TaskStatusTodo, "", assignee).
+		Update("assignee", assignee)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
+}
+
+// UnclaimTask 原子取消认领任务
+// 仅待办、当前办理人一致且存在候选人时清空办理人，避免并发操作覆盖
+func (r *WfTaskRepo) UnclaimTask(taskID string, assignee string) error {
+	result := r.db.Model(&model.Task{}).
+		Where("id = ? AND status = ? AND assignee = ? AND candidates <> ''",
+			taskID, model.TaskStatusTodo, assignee).
+		Update("assignee", "")
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
 }
 
 // UpdateTaskDelegate 委派任务：设置 owner + 新的 assignee + delegation_state=1

@@ -27,6 +27,14 @@ const componentMap: Record<string, () => Promise<{ default: Component }>> = {
   'flowable/form/index': () => import('../views/flowable/form/index.vue'),
   'flowable/form/design': () => import('../views/flowable/form/design.vue'),
   'flowable/form/deploy': () => import('../views/flowable/form/deploy.vue'),
+  'flowable/definition/index': () => import('../views/flowable/definition/index.vue'),
+  'flowable/start/index': () => import('../views/flowable/start/index.vue'),
+  'flowable/task/todo/index': () => import('../views/flowable/task/todo/index.vue'),
+  'flowable/task/finished/index': () => import('../views/flowable/task/finished/index.vue'),
+  'flowable/task/myProcess/index': () => import('../views/flowable/task/myProcess/index.vue'),
+  'flowable/task/detail/index': () => import('../views/flowable/task/detail/index.vue'),
+  'system/expression/index': () => import('../views/system/expression/index.vue'),
+  'system/listener/index': () => import('../views/system/listener/index.vue'),
 }
 
 const rootRoute: RouteRecordRaw = {

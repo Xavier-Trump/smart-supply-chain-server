@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/Xavier-Trump/smart-supply-chain-server/internal/model"
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/service"
 	"github.com/Xavier-Trump/smart-supply-chain-server/pkg/response"
 
@@ -177,19 +178,22 @@ func (h *WfTaskHandler) Complete(c *gin.Context) {
 // @Tags 流程任务
 // @Accept json
 // @Produce json
-// @Param body body object true "下一节点预览请求体" SchemaExample({"taskId":"task_xxx"})
+// @Param body body object true "当前任务与待提交表单变量" SchemaExample({"taskId":"task_xxx","variables":{"days":3}})
 // @Success 200 {object} response.Response "查询成功，流程已完结时 data 为 null"
 // @Router /flowable/task/nextFlowNode [post]
 // @Security BearerAuth
 func (h *WfTaskHandler) NextFlowNode(c *gin.Context) {
 	var body struct {
-		TaskID string `json:"taskId" binding:"required"` // 当前任务ID
+		TaskID    string                 `json:"taskId" binding:"required"` // 当前任务ID
+		Variables map[string]interface{} `json:"variables"`                 // 当前节点尚未提交的表单值
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
 		c.JSON(http.StatusOK, response.Error("参数格式错误：taskId 不能为空"))
 		return
 	}
 
+	delete(body.Variables, model.VarNameInitiator)
+	c.Set("previewVariables", body.Variables)
 	nodes, err := h.svc.PreviewNextNodes(c, body.TaskID)
 	if err != nil {
 		if err == service.ErrTaskNotFound {
@@ -229,15 +233,19 @@ func (h *WfTaskHandler) NextFlowNodeByStart(c *gin.Context) {
 		return
 	}
 
+	// 发起人始终取自登录会话，与实际发起时的表达式求值保持一致
+	if body.Variables == nil {
+		body.Variables = make(map[string]interface{})
+	}
+	body.Variables[model.VarNameInitiator] = float64(c.GetInt64("userId"))
 	nodes, err := h.svc.PreviewNextNodesByStart(body.DefID, body.Variables)
 	if err != nil {
 		c.JSON(http.StatusOK, response.Error("查询下一节点失败: "+err.Error()))
 		return
 	}
 
-	if len(nodes) == 0 {
-		c.JSON(http.StatusOK, response.Error("暂未查找到下一任务，请检查流程设计是否正确"))
-		return
+	if nodes == nil {
+		nodes = []service.NextNodeInfo{}
 	}
 	c.JSON(http.StatusOK, response.Success(nodes))
 }

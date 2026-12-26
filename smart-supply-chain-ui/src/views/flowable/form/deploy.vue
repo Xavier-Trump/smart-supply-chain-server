@@ -12,7 +12,7 @@ const loading = ref(false)
 const submitting = ref(false)
 const selectedFormId = ref<number | null>(null)
 const selectedDefinition = ref<ProcessDefinition | null>(null)
-const query = reactive({ pageNum: 1, pageSize: 10, name: '' })
+const query = reactive({ pageNum: 1, pageSize: 10, keyword: '' })
 
 async function loadForms() {
   const response = await listAllForms()
@@ -32,12 +32,12 @@ async function loadDefinitions() {
 
 function search() { query.pageNum = 1; loadDefinitions() }
 
-function selectDefinition(row: ProcessDefinition) {
+function selectDefinition(row: ProcessDefinition | null) {
   selectedDefinition.value = row
 }
 
 function rowClassName({ row }: { row: ProcessDefinition }) {
-  return selectedDefinition.value?.definitionId === row.definitionId ? 'selected-row' : ''
+  return selectedDefinition.value?.id === row.id ? 'selected-row' : ''
 }
 
 async function submit() {
@@ -51,7 +51,7 @@ async function submit() {
   }
   submitting.value = true
   try {
-    await addDeployForm({ formId: selectedFormId.value, deployId: selectedDefinition.value.definitionId })
+    await addDeployForm({ formId: selectedFormId.value, deployId: selectedDefinition.value.id })
     ElMessage.success('挂载成功')
   } finally {
     submitting.value = false
@@ -83,8 +83,8 @@ onMounted(() => {
       <el-col :span="14">
         <el-card shadow="never" header="选择流程定义">
           <el-form :inline="true" :model="query" class="filters">
-            <el-form-item label="流程名称">
-              <el-input v-model="query.name" clearable @keyup.enter="search" />
+            <el-form-item label="流程关键字">
+              <el-input v-model="query.keyword" clearable @keyup.enter="search" />
             </el-form-item>
             <el-form-item>
               <el-button type="primary" @click="search">搜索</el-button>
@@ -99,11 +99,12 @@ onMounted(() => {
             @current-change="selectDefinition"
           >
             <el-table-column prop="name" label="名称" min-width="140" />
+            <el-table-column prop="processKey" label="流程标识" min-width="140" show-overflow-tooltip />
             <el-table-column prop="version" label="版本" width="80" />
             <el-table-column prop="deploymentId" label="部署ID" min-width="180" />
             <el-table-column label="状态" width="100">
               <template #default="{ row }">
-                <el-tag :type="row.status === 1 ? 'success' : 'info'">
+                <el-tag :type="row.status === 1 ? 'success' : 'warning'">
                   {{ row.status === 1 ? '激活' : '挂起' }}
                 </el-tag>
               </template>

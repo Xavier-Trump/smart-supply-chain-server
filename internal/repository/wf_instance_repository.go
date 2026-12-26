@@ -1,10 +1,13 @@
 package repository
 
 import (
+	"encoding/json"
+	"math"
 	"strconv"
 
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/model"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // WfInstanceRepo 工作流实例数据访问层
@@ -16,6 +19,31 @@ type WfInstanceRepo struct {
 // NewWfInstanceRepo 创建工作流实例仓库
 func NewWfInstanceRepo(db *gorm.DB) *WfInstanceRepo {
 	return &WfInstanceRepo{db: db}
+}
+
+// Transaction 任务流转、变量、历史与实例状态必须一起提交
+func (r *WfInstanceRepo) Transaction(fn func(*WfInstanceRepo) error) error {
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		return fn(NewWfInstanceRepo(tx))
+	})
+}
+
+// LockProcessInstance 串行处理同一实例上的审批、撤回与取消
+func (r *WfInstanceRepo) LockProcessInstance(id string) (*model.ProcessInstance, error) {
+	var pi model.ProcessInstance
+	err := r.db.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", id).First(&pi).Error
+	return &pi, err
+}
+
+// LockActiveDefinition 发起时锁定激活的定义，避免校验后被并发删除或挂起
+func (r *WfInstanceRepo) LockActiveDefinition(id string) error {
+	return r.db.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").
+		Where("id = ? AND status = ?", id, model.ProcessStatusActive).First(&model.ProcessDefinition{}).Error
+}
+
+// GetProcessDefinitionByID 在当前流程事务内加载定义
+func (r *WfInstanceRepo) GetProcessDefinitionByID(id string) (*model.ProcessDefinition, error) {
+	return NewWfDefinitionRepo(r.db).GetProcessDefinitionByID(id)
 }
 
 // SaveProcessInstance 保存流程实例
@@ -44,6 +72,8 @@ func (r *WfInstanceRepo) EndProcessInstance(id string, status int, deleteReason 
 	updates := map[string]interface{}{
 		"status":        status,
 		"delete_reason": deleteReason,
+		// 开始与结束时间都从应用侧写入，数据库会话时区可能与应用不同
+		"end_time": gorm.Expr("COALESCE(end_time, ?)", r.db.NowFunc()),
 	}
 	return r.db.Model(&model.ProcessInstance{}).Where("id = ?", id).
 		Updates(updates).Error
@@ -102,7 +132,7 @@ func (r *WfInstanceRepo) CancelTasksByInstance(procInstID string) error {
 		Where("proc_inst_id = ? AND status = ?", procInstID, model.TaskStatusTodo).
 		Updates(map[string]interface{}{
 			"status":   model.TaskStatusDone,
-			"end_time": gorm.Expr("NOW()"),
+			"end_time": r.db.NowFunc(),
 		}).Error
 }
 
@@ -117,44 +147,62 @@ func (r *WfInstanceRepo) GetActiveTaskByInstanceID(procInstID string) (*model.Ta
 	return &task, nil
 }
 
-// CompleteTask 完成任务（设置状态为已办 + 结束时间）
-func (r *WfInstanceRepo) CompleteTask(taskID string) error {
-	return r.db.Model(&model.Task{}).Where("id = ?", taskID).Updates(map[string]interface{}{
+// FinishPendingTask 只有状态和办理人仍与校验时一致，才能推进任务
+func (r *WfInstanceRepo) FinishPendingTask(task *model.Task, assignee string) error {
+	updates := map[string]interface{}{
 		"status":   model.TaskStatusDone,
-		"end_time": gorm.Expr("NOW()"),
-	}).Error
+		"end_time": r.db.NowFunc(),
+	}
+	// 共享待办办结后只归入实际办理人的已办，条件更新仍校验原始办理人列表
+	if assignee != task.Assignee {
+		updates["assignee"] = assignee
+	}
+	result := r.db.Model(&model.Task{}).
+		Where("id = ? AND status = ? AND assignee = ? AND delegation_state = ?", task.ID, model.TaskStatusTodo, task.Assignee, task.DelegationState).
+		Updates(updates)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
 }
 
 // EndHistoricActivity 结束历史活动记录
 func (r *WfInstanceRepo) EndHistoricActivity(activityID string) error {
 	return r.db.Model(&model.HistoricActivity{}).Where("id = ?", activityID).
 		Updates(map[string]interface{}{
-			"end_time": gorm.Expr("NOW()"),
+			"end_time": r.db.NowFunc(),
 		}).Error
 }
 
 // GetProcessVariables 查询流程实例的变量，转为 map 格式用于网关条件求值
 func (r *WfInstanceRepo) GetProcessVariables(procInstID string) (map[string]interface{}, error) {
 	var pvs []model.ProcessVariable
-	err := r.db.Where("proc_inst_id = ?", procInstID).Find(&pvs).Error
+	// 旧记录的变量 ID 以纳秒时间戳结尾，按同名变量的写入顺序覆盖
+	err := r.db.Where("proc_inst_id = ?", procInstID).Order("id ASC").Find(&pvs).Error
 	if err != nil {
 		return nil, err
 	}
 	result := make(map[string]interface{}, len(pvs))
 	for _, pv := range pvs {
+		if pv.Name == "formJson" {
+			result[pv.Name] = pv.Value
+			continue
+		}
 		result[pv.Name] = parseVariableValue(pv.Value)
 	}
 	return result, nil
 }
 
-// parseVariableValue 尝试将字符串转为数字，失败则保持字符串
+// parseVariableValue 新值用 JSON 保留数组、布尔和文本类型，兼容早期未编码的表单内容
 func parseVariableValue(s string) interface{} {
-	// 尝试转 int64
-	if n, err := strconv.ParseInt(s, 10, 64); err == nil {
-		return float64(n)
+	var value interface{}
+	if json.Unmarshal([]byte(s), &value) == nil {
+		return value
 	}
-	// 尝试转 float64（兼容 "3.5" 这种格式）
-	if f, err := strconv.ParseFloat(s, 64); err == nil {
+	if f, err := strconv.ParseFloat(s, 64); err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) {
 		return f
 	}
 	return s
@@ -172,7 +220,7 @@ func (r *WfInstanceRepo) SaveHistoricActivities(activities []model.HistoricActiv
 func (r *WfInstanceRepo) EndProcessInstanceComplete(procInstID string) error {
 	return r.db.Model(&model.ProcessInstance{}).Where("id = ?", procInstID).Updates(map[string]interface{}{
 		"status":   model.InstanceStatusCompleted,
-		"end_time": gorm.Expr("NOW()"),
+		"end_time": r.db.NowFunc(),
 	}).Error
 }
 
@@ -207,4 +255,11 @@ func (r *WfInstanceRepo) ListActiveTasksByInstance(procInstID string) ([]model.T
 		return nil, err
 	}
 	return list, nil
+}
+
+// LastCompletedTask 查询指定节点上次的实际办理人及候选池
+func (r *WfInstanceRepo) LastCompletedTask(instanceID, nodeID string) (*model.Task, error) {
+	var task model.Task
+	err := r.db.Where("proc_inst_id = ? AND task_def_key = ? AND status = ?", instanceID, nodeID, model.TaskStatusDone).Order("end_time DESC").First(&task).Error
+	return &task, err
 }

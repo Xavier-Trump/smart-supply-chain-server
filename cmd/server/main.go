@@ -73,6 +73,8 @@ func main() {
 		&model.SysDictData{},
 		&model.SysConfig{},
 		&model.SysNotice{},
+		&model.SysExpression{},
+		&model.SysListener{},
 		&model.SysLogininfor{},
 		&model.SysOperLog{},
 	); err != nil {
@@ -144,6 +146,9 @@ func main() {
 	noticeRepo := repository.NewNoticeRepo(database.DB)
 	noticeSvc := service.NewNoticeService(noticeRepo)
 	noticeHandler := handler.NewNoticeHandler(noticeSvc)
+	flowCatalogRepo := repository.NewFlowCatalogRepo(database.DB)
+	flowCatalogSvc := service.NewFlowCatalogService(flowCatalogRepo)
+	flowCatalogHandler := handler.NewFlowCatalogHandler(flowCatalogSvc)
 	// 登录日志、操作日志和在线会话（第四阶段 Day 13.5–13.6）
 	logSvc := service.NewLogService(logRepo, redis.Client)
 	logHandler := handler.NewLogHandler(logSvc)
@@ -273,6 +278,20 @@ func main() {
 	auth.POST("/system/notice", middleware.RequirePermission("system:notice:add"), noticeHandler.Add)
 	auth.PUT("/system/notice", middleware.RequirePermission("system:notice:edit"), noticeHandler.Edit)
 	auth.DELETE("/system/notice/:noticeIds", middleware.RequirePermission("system:notice:remove"), noticeHandler.Remove)
+
+	// 流程表达式和监听器管理
+	auth.GET("/system/expression/list", middleware.RequirePermission("system:expression:list"), flowCatalogHandler.ListExpressions)
+	auth.GET("/system/expression/:id", middleware.RequirePermission("system:expression:query"), flowCatalogHandler.GetExpression)
+	auth.POST("/system/expression", middleware.RequirePermission("system:expression:add"), flowCatalogHandler.AddExpression)
+	auth.PUT("/system/expression", middleware.RequirePermission("system:expression:edit"), flowCatalogHandler.EditExpression)
+	auth.DELETE("/system/expression/:ids", middleware.RequirePermission("system:expression:remove"), flowCatalogHandler.RemoveExpressions)
+	auth.POST("/system/expression/export", middleware.RequirePermission("system:expression:export"), flowCatalogHandler.ExportExpressions)
+	auth.GET("/system/listener/list", middleware.RequirePermission("system:listener:list"), flowCatalogHandler.ListListeners)
+	auth.GET("/system/listener/:id", middleware.RequirePermission("system:listener:query"), flowCatalogHandler.GetListener)
+	auth.POST("/system/listener", middleware.RequirePermission("system:listener:add"), flowCatalogHandler.AddListener)
+	auth.PUT("/system/listener", middleware.RequirePermission("system:listener:edit"), flowCatalogHandler.EditListener)
+	auth.DELETE("/system/listener/:ids", middleware.RequirePermission("system:listener:remove"), flowCatalogHandler.RemoveListeners)
+	auth.POST("/system/listener/export", middleware.RequirePermission("system:listener:export"), flowCatalogHandler.ExportListeners)
 
 	// 日志查询、清理与在线会话管理（第四阶段 Day 13.5–13.6）
 	auth.GET("/monitor/logininfor/list", middleware.RequirePermission("monitor:logininfor:list"), logHandler.LoginList)

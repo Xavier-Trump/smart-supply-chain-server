@@ -137,11 +137,13 @@ export interface FormTemplate {
 
 /** 流程定义（列表行） */
 export interface ProcessDefinition {
-  definitionId: string
-  deploymentId: string
+  id: string
+  processKey: string
   name: string
-  key?: string
-  version?: number
-  suspensionState?: number
-  deploymentTime?: string
+  version: number
+  deploymentId: string
+  bpmnXml: string
+  status: number
+  createTime: string | null
+  updateTime: string | null
 }

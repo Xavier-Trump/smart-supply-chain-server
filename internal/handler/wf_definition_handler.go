@@ -1,6 +1,9 @@
 package handler
 
 import (
+	"errors"
+	"io"
+	"log"
 	"net/http"
 
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/model"
@@ -51,7 +54,7 @@ func (h *WfDefinitionHandler) ImportFile(c *gin.Context) {
 	defer f.Close()
 
 	buf := make([]byte, file.Size)
-	if _, err := f.Read(buf); err != nil {
+	if _, err := io.ReadFull(f, buf); err != nil {
 		c.JSON(http.StatusOK, response.Error("读取文件内容失败"))
 		return
 	}
@@ -65,12 +68,7 @@ func (h *WfDefinitionHandler) ImportFile(c *gin.Context) {
 
 	pd, err := h.svc.ImportFile(name, bpmnXML)
 	if err != nil {
-		// 区分错误类型
-		if err == service.ErrInvalidBPMNXML {
-			c.JSON(http.StatusOK, response.Warn(err.Error()))
-			return
-		}
-		c.JSON(http.StatusOK, response.Error(err.Error()))
+		respondImportError(c, err)
 		return
 	}
 
@@ -105,15 +103,21 @@ func (h *WfDefinitionHandler) ImportJSON(c *gin.Context) {
 
 	pd, err := h.svc.ImportFile(body.Name, body.XML)
 	if err != nil {
-		if err == service.ErrInvalidBPMNXML {
-			c.JSON(http.StatusOK, response.Warn(err.Error()))
-			return
-		}
-		c.JSON(http.StatusOK, response.Error(err.Error()))
+		respondImportError(c, err)
 		return
 	}
 
 	c.JSON(http.StatusOK, response.SuccessWithMsg("保存成功", pd))
+}
+
+// respondImportError 文件和 JSON 导入使用相同的校验提示
+func respondImportError(c *gin.Context, err error) {
+	if errors.Is(err, service.ErrInvalidBPMNXML) {
+		c.JSON(http.StatusOK, response.Warn(err.Error()))
+		return
+	}
+	log.Printf("[ERROR] 导入流程定义失败: %v", err)
+	c.JSON(http.StatusOK, response.Error("系统繁忙，请稍后再试"))
 }
 
 // ReadXML 读取流程定义的 BPMN XML 内容
@@ -184,11 +188,11 @@ func (h *WfDefinitionHandler) GetInfo(c *gin.Context) {
 	c.JSON(http.StatusOK, response.Success(pd))
 }
 
-// Remove 删除流程定义（按部署ID级联删除）
+// Remove 按部署 ID 删除未使用的流程定义
 // DELETE /flowable/definition/:deploymentIDs
 // 对标原项目 FlowDefinitionController.delete()
 // @Summary 删除流程定义
-// @Description 按部署ID删除流程定义，支持逗号分隔批量删除（级联删除部署与实例）
+// @Description 按部署ID批量删除流程定义及表单关联，多个ID用逗号分隔，已有实例时整批取消删除
 // @Tags 流程定义
 // @Produce json
 // @Param deploymentIDs path string true "部署ID（多个用逗号分隔）"
@@ -196,19 +200,20 @@ func (h *WfDefinitionHandler) GetInfo(c *gin.Context) {
 // @Router /flowable/definition/{deploymentIDs} [delete]
 // @Security BearerAuth
 func (h *WfDefinitionHandler) Remove(c *gin.Context) {
-	deployIDs := c.Param("deploymentIDs")
-	if deployIDs == "" {
+	ids := splitIDs(c.Param("deploymentIDs"))
+	if len(ids) == 0 {
 		c.JSON(http.StatusOK, response.Error("请选择要删除的流程定义"))
 		return
 	}
 
-	// 支持批量删除（逗号分隔）
-	ids := splitIDs(deployIDs)
-	for _, id := range ids {
-		if err := h.svc.Delete(id); err != nil {
-			c.JSON(http.StatusOK, response.Error("删除失败: " + err.Error()))
-			return
+	if err := h.svc.DeleteBatch(ids); err != nil {
+		if errors.Is(err, service.ErrDefinitionInUse) {
+			c.JSON(http.StatusOK, response.Error(err.Error()))
+		} else {
+			log.Printf("[ERROR] 删除流程定义失败: %v", err)
+			c.JSON(http.StatusOK, response.Error("系统繁忙，请稍后再试"))
 		}
+		return
 	}
 	c.JSON(http.StatusOK, response.Success(nil))
 }
@@ -227,8 +232,8 @@ func (h *WfDefinitionHandler) Remove(c *gin.Context) {
 // @Security BearerAuth
 func (h *WfDefinitionHandler) UpdateState(c *gin.Context) {
 	var body struct {
-		ID              string `json:"id" binding:"required"`              // 流程定义ID
-		SuspensionState int    `json:"suspensionState"`                    // 1=激活 2=挂起
+		ID              string `json:"id" binding:"required"` // 流程定义ID
+		SuspensionState int    `json:"suspensionState"`       // 1=激活 2=挂起
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
 		c.JSON(http.StatusOK, response.Error("参数格式错误"))
@@ -277,7 +282,7 @@ func (h *WfDefinitionHandler) VersionHistory(c *gin.Context) {
 // ActiveList 获取所有激活状态流程定义（发起流程时的下拉选项）
 // GET /flowable/definition/activeList
 // @Summary 获取激活状态的流程定义列表
-// @Description 发起流程时的下拉选项，仅返回状态为激活且版本最新的流程定义
+// @Description 发起流程时的下拉选项，返回所有激活的流程定义及版本号
 // @Tags 流程定义
 // @Produce json
 // @Success 200 {object} response.Response "查询成功"

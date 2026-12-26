@@ -2,11 +2,12 @@
 package repository
 
 import (
-	"fmt"
+	"errors"
 	"time"
 
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/model"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // WfDefinitionRepo 工作流定义数据访问层
@@ -110,19 +111,38 @@ func (r *WfDefinitionRepo) ListProcessDefinitions(keyword string, page, pageSize
 	return list, total, nil
 }
 
+var ErrDefinitionInUse = errors.New("流程定义已有实例，无法删除，请使用挂起功能")
+
 // DeleteProcessDefinitionByDeploymentID 按部署 ID 删除流程定义及相关数据
 // 对标原项目 repositoryService.deleteDeployment(deployId)
 func (r *WfDefinitionRepo) DeleteProcessDefinitionByDeploymentID(deploymentID string) error {
+	return r.DeleteDeployments([]string{deploymentID})
+}
+
+// DeleteDeployments 批量删除未使用的流程定义及表单关联，保留历史实例所需的定义
+func (r *WfDefinitionRepo) DeleteDeployments(ids []string) error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
-		// 删除流程定义
-		if err := tx.Where("deployment_id = ?", deploymentID).Delete(&model.ProcessDefinition{}).Error; err != nil {
-			return fmt.Errorf("删除流程定义失败: %w", err)
+		// 与发起流程锁定同一批定义，避免检查后又产生新实例
+		var definitionIDs []string
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Model(&model.ProcessDefinition{}).
+			Where("deployment_id IN ?", ids).Order("id").Pluck("id", &definitionIDs).Error; err != nil {
+			return err
 		}
-		// 删除部署记录
-		if err := tx.Where("id = ?", deploymentID).Delete(&model.Deployment{}).Error; err != nil {
-			return fmt.Errorf("删除部署记录失败: %w", err)
+		var count int64
+		if err := tx.Model(&model.ProcessInstance{}).Where("proc_def_id IN ?", definitionIDs).Count(&count).Error; err != nil {
+			return err
 		}
-		return nil
+		if count > 0 {
+			return ErrDefinitionInUse
+		}
+		// 表单关联表的 deploy_id 保存的是流程定义 ID
+		if err := tx.Where("deploy_id IN ?", definitionIDs).Delete(&model.DeployForm{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("deployment_id IN ?", ids).Delete(&model.ProcessDefinition{}).Error; err != nil {
+			return err
+		}
+		return tx.Where("id IN ?", ids).Delete(&model.Deployment{}).Error
 	})
 }
 

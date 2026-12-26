@@ -1,7 +1,11 @@
 package excel
 
 import (
+	"bytes"
+	"reflect"
 	"testing"
+
+	"github.com/xuri/excelize/v2"
 )
 
 func TestExportExcel_Basic(t *testing.T) {
@@ -116,5 +120,83 @@ func TestImportExcel_EmptyData(t *testing.T) {
 	}
 	if rows != nil {
 		t.Error("expected nil rows for error case")
+	}
+}
+
+func TestExportExcel_SheetDimension(t *testing.T) {
+	cases := []struct {
+		name          string
+		headers       []string
+		rows          [][]string
+		sheetName     string
+		wantDimension string
+		wantRows      [][]string
+	}{
+		{
+			name:          "空工作表",
+			headers:       []string{},
+			rows:          [][]string{},
+			sheetName:     "空白",
+			wantDimension: "A1",
+			wantRows:      [][]string{},
+		},
+		{
+			name:          "仅表头",
+			headers:       []string{"编号", "名称"},
+			rows:          [][]string{},
+			sheetName:     "仅表头",
+			wantDimension: "A1:B1",
+			wantRows:      [][]string{{"编号", "名称"}},
+		},
+		{
+			name:          "数据行更宽",
+			headers:       []string{"编号"},
+			rows:          [][]string{{"1", "流程表达式", "正常"}, {"2"}},
+			sheetName:     "变宽行",
+			wantDimension: "A1:C3",
+			wantRows:      [][]string{{"编号"}, {"1", "流程表达式", "正常"}, {"2"}},
+		},
+		{
+			name:          "表头更宽",
+			headers:       []string{"编号", "名称", "状态"},
+			rows:          [][]string{{"1", "甲"}},
+			sheetName:     "宽表头",
+			wantDimension: "A1:C2",
+			wantRows:      [][]string{{"编号", "名称", "状态"}, {"1", "甲"}},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			data, err := ExportExcel(tc.headers, tc.rows, tc.sheetName)
+			if err != nil {
+				t.Fatalf("ExportExcel failed: %v", err)
+			}
+			f, err := excelize.OpenReader(bytes.NewReader(data))
+			if err != nil {
+				t.Fatalf("OpenReader failed: %v", err)
+			}
+			defer func() {
+				if err := f.Close(); err != nil {
+					t.Errorf("Close failed: %v", err)
+				}
+			}()
+
+			dimension, err := f.GetSheetDimension(tc.sheetName)
+			if err != nil {
+				t.Fatalf("GetSheetDimension failed: %v", err)
+			}
+			if dimension != tc.wantDimension {
+				t.Errorf("dimension = %q, want %q", dimension, tc.wantDimension)
+			}
+
+			rows, err := f.GetRows(tc.sheetName)
+			if err != nil {
+				t.Fatalf("GetRows failed: %v", err)
+			}
+			if !reflect.DeepEqual(rows, tc.wantRows) {
+				t.Errorf("rows = %#v, want %#v", rows, tc.wantRows)
+			}
+		})
 	}
 }

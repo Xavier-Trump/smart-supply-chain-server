@@ -16,6 +16,7 @@ import (
 // 流程定义相关的业务哨兵错误
 var (
 	ErrProcessDefinitionNotFound = errors.New("流程定义不存在")
+	ErrDefinitionInUse           = repository.ErrDefinitionInUse
 	ErrProcessKeyDuplicate       = errors.New("流程标识已存在")
 	ErrInvalidBPMNXML            = errors.New("BPMN XML 格式无效")
 )
@@ -125,9 +126,14 @@ func (s *WfDefinitionService) List(keyword string, page, pageSize int) ([]model.
 	return s.repo.ListProcessDefinitions(keyword, page, pageSize)
 }
 
-// Delete 删除流程定义（按部署ID级联删除）
+// Delete 删除未使用的流程定义
 func (s *WfDefinitionService) Delete(deploymentID string) error {
 	return s.repo.DeleteProcessDefinitionByDeploymentID(deploymentID)
+}
+
+// DeleteBatch 按部署 ID 批量删除未使用的流程定义
+func (s *WfDefinitionService) DeleteBatch(deploymentIDs []string) error {
+	return s.repo.DeleteDeployments(deploymentIDs)
 }
 
 // UpdateStatus 设置流程定义状态（1=激活, 2=挂起）

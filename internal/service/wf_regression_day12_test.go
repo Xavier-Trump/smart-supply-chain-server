@@ -4,9 +4,9 @@
 //  2. （Bug 2 在 form_service_test.go 补测，见 TestGetTaskFormData_SameFormFieldNotOverwritten）
 //
 // Bug 1 的双重防线：
-//  - 模型 gorm tag 断言：三个表的 ID 列必须声明为 varchar(255)
-//  - CompleteTask 全链路 sqlmock：真实走 ID 生成逻辑，断言新生成 ID 前缀正确且长度不超 255
-//    使用 39 字符流程实例ID，生成 ID 长度必然超过旧 varchar(64) 上限，还原线上故障场景
+//   - 模型 gorm tag 断言：三个表的 ID 列必须声明为 varchar(255)
+//   - CompleteTask 全链路 sqlmock：真实走 ID 生成逻辑，断言新生成 ID 前缀正确且长度不超 255
+//     使用 39 字符流程实例ID，生成 ID 长度必然超过旧 varchar(64) 上限，还原线上故障场景
 package service_test
 
 import (
@@ -99,55 +99,52 @@ func TestCompleteTask_GeneratedLongIDs_OK(t *testing.T) {
 		CreateTime:        &createTime,
 	})
 
-	// 3. 完成任务 → UPDATE wf_task（自动事务）
+	// 2. 在同一事务内锁定运行中的实例
 	mock.ExpectBegin()
-	mock.ExpectExec(regexp.QuoteMeta("UPDATE `wf_task` SET `end_time`=NOW(),`status`=? WHERE id = ?")).
-		WithArgs(model.TaskStatusDone, taskID).
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT * FROM `wf_process_instance` WHERE id = ? ORDER BY `wf_process_instance`.`id` LIMIT ? FOR UPDATE")).
+		WithArgs(procInstID, 1).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "proc_def_id", "business_key", "start_user_id", "start_time", "end_time", "status", "delete_reason"}).
+			AddRow(procInstID, procDefID, "", 101, &createTime, nil, model.InstanceStatusRunning, ""))
+	// 3. 完成任务 → UPDATE wf_task
+	mock.ExpectExec(regexp.QuoteMeta("UPDATE `wf_task` SET `end_time`=?,`status`=? WHERE id = ? AND status = ? AND assignee = ? AND delegation_state = ?")).
+		WithArgs(sqlmock.AnyArg(), model.TaskStatusDone, taskID, model.TaskStatusTodo, "101", model.DelegationNormal).
 		WillReturnResult(sqlmock.NewResult(1, 1))
-	mock.ExpectCommit()
 
-	// 4. 记录审批通过历史 → INSERT wf_historic_activity（自动事务）
+	// 4. 记录审批通过历史 → INSERT wf_historic_activity
 	actID := ""
-	mock.ExpectBegin()
 	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO `wf_historic_activity`")).
 		WithArgs(&idCapture{captured: &actID, prefix: "act_" + procInstID + "_task_approve_"},
 			procInstID, "task_approve", "总监审批", model.ActivityTypeUserTask, "101",
 			sqlmock.AnyArg(), sqlmock.AnyArg(), "同意").
 		WillReturnResult(sqlmock.NewResult(1, 1))
-	mock.ExpectCommit()
 
-	// 5. 保存新传入流程变量 → INSERT wf_process_variable（自动事务）
+	// 5. 保存新传入流程变量 → INSERT wf_process_variable
 	varID := ""
-	mock.ExpectBegin()
 	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO `wf_process_variable`")).
 		WithArgs(&idCapture{captured: &varID, prefix: "var_" + procInstID + "_amount_"},
 			procInstID, "amount", "500").
 		WillReturnResult(sqlmock.NewResult(1, 1))
-	mock.ExpectCommit()
 
 	// 6. 合并全部流程变量（网关条件求值用）
 	expectProcessVariables(mock, procInstID, [][]string{
 		{"pv_1", procInstID, "amount", "500"},
 	})
 
-	// 7. 查询流程实例与流程定义
-	mock.ExpectQuery(regexp.QuoteMeta("SELECT * FROM `wf_process_instance` WHERE id = ? ORDER BY `wf_process_instance`.`id` LIMIT ?")).
-		WithArgs(procInstID, 1).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "proc_def_id", "business_key", "start_user_id", "start_time", "end_time", "status", "delete_reason"}).
-			AddRow(procInstID, procDefID, "", 101, &createTime, nil, model.InstanceStatusRunning, ""))
+	// 7. 查询流程定义和其他待办
 	mock.ExpectQuery(regexp.QuoteMeta("SELECT * FROM `wf_process_definition` WHERE id = ? ORDER BY `wf_process_definition`.`id` LIMIT ?")).
 		WithArgs(procDefID, 1).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "process_key", "name", "version", "deployment_id", "bpmn_xml", "status", "create_time", "update_time"}).
 			AddRow(procDefID, "day12_form_demo", "演示", 1, "deploy_1", bpmnXMLChain, model.ProcessStatusActive, nil, nil))
 
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT * FROM `wf_task` WHERE proc_inst_id = ? AND status = ?")).
+		WithArgs(procInstID, model.TaskStatusTodo).
+		WillReturnRows(sqlmock.NewRows([]string{"id"}))
+
 	// 8. 无下一节点 → 结束流程实例（UPDATE）+ 记录结束历史（INSERT）
-	mock.ExpectBegin()
-	mock.ExpectExec(regexp.QuoteMeta("UPDATE `wf_process_instance` SET `end_time`=NOW(),`status`=? WHERE id = ?")).
-		WithArgs(model.InstanceStatusCompleted, procInstID).
+	mock.ExpectExec(regexp.QuoteMeta("UPDATE `wf_process_instance` SET `end_time`=?,`status`=? WHERE id = ?")).
+		WithArgs(sqlmock.AnyArg(), model.InstanceStatusCompleted, procInstID).
 		WillReturnResult(sqlmock.NewResult(1, 1))
-	mock.ExpectCommit()
 	endActID := ""
-	mock.ExpectBegin()
 	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO `wf_historic_activity`")).
 		WithArgs(&idCapture{captured: &endActID, prefix: "act_" + procInstID + "_end_"},
 			procInstID, "__end__", "流程结束", model.ActivityTypeEndEvent, "",
