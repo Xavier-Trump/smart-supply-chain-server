@@ -1,5 +1,5 @@
 import { apiRequest } from '../utils/request'
-import type { ApiResponse, MenuItem, PageResponse, SystemRole, SystemUser, TreeOption } from '../types/api'
+import type { ApiResponse, MenuItem, PageResponse, SystemDept, SystemPost, SystemRole, SystemUser, TreeOption } from '../types/api'
 
 export function listUsers(params: Record<string, unknown>) {
   return apiRequest<PageResponse<SystemUser>>({ method: 'get', url: '/system/user/list', params })
@@ -27,6 +27,30 @@ export function changeUserStatus(userId: number, status: string) {
 
 export function getDepartmentOptions() {
   return apiRequest<ApiResponse<TreeOption[]>>({ method: 'get', url: '/system/dept/treeselect' })
+}
+
+export function listDepts(params: Record<string, unknown> = {}) {
+  return apiRequest<ApiResponse<SystemDept[]>>({ method: 'get', url: '/system/dept/list', params })
+}
+
+export function getDept(deptId: number) {
+  return apiRequest<ApiResponse<SystemDept>>({ method: 'get', url: `/system/dept/${deptId}` })
+}
+
+export function createDept(data: Record<string, unknown>) {
+  return apiRequest<ApiResponse<null>>({ method: 'post', url: '/system/dept', data })
+}
+
+export function updateDept(data: Record<string, unknown>) {
+  return apiRequest<ApiResponse<null>>({ method: 'put', url: '/system/dept', data })
+}
+
+export function deleteDept(deptId: number) {
+  return apiRequest<ApiResponse<null>>({ method: 'delete', url: `/system/dept/${deptId}` })
+}
+
+export function listDeptExcludeChild(deptId: number) {
+  return apiRequest<ApiResponse<SystemDept[]>>({ method: 'get', url: `/system/dept/list/exclude/${deptId}` })
 }
 
 export function listRoles(params: Record<string, unknown>) {
@@ -87,4 +111,32 @@ export function updateMenu(data: Record<string, unknown>) {
 
 export function deleteMenu(menuId: number) {
   return apiRequest<ApiResponse<null>>({ method: 'delete', url: `/system/menu/${menuId}` })
+}
+
+export function listPosts(params: Record<string, unknown>) {
+  return apiRequest<PageResponse<SystemPost>>({ method: 'get', url: '/system/post/list', params })
+}
+
+export function listPostOptions() {
+  return apiRequest<ApiResponse<SystemPost[]>>({ method: 'get', url: '/system/post/optionselect' })
+}
+
+export function getPost(postId: number) {
+  return apiRequest<ApiResponse<SystemPost>>({ method: 'get', url: `/system/post/${postId}` })
+}
+
+export function createPost(data: Record<string, unknown>) {
+  return apiRequest<ApiResponse<null>>({ method: 'post', url: '/system/post', data })
+}
+
+export function updatePost(data: Record<string, unknown>) {
+  return apiRequest<ApiResponse<null>>({ method: 'put', url: '/system/post', data })
+}
+
+export function deletePost(postIds: string) {
+  return apiRequest<ApiResponse<null>>({ method: 'delete', url: `/system/post/${postIds}` })
+}
+
+export function exportPosts(params: Record<string, unknown>) {
+  return apiRequest<Blob>({ method: 'post', url: '/system/post/export', params, responseType: 'blob' })
 }

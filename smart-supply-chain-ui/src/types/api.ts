@@ -36,6 +36,7 @@ export interface UserProfile {
   userId: number
   userName: string
   nickName: string
+  avatar?: string
 }
 
 export interface ProfileData {
@@ -82,6 +83,34 @@ export interface SystemUser {
   status: string
   remark?: string
   createTime?: string
+}
+
+/** 部门 */
+export interface SystemDept {
+  deptId: number
+  parentId: number
+  ancestors: string
+  deptName: string
+  orderNum: number
+  leader: string
+  phone: string
+  email: string
+  status: string
+  createTime?: string | null
+  parentName?: string
+  children?: SystemDept[] | null
+}
+
+/** 岗位 */
+export interface SystemPost {
+  postId: number
+  postCode: string
+  postName: string
+  postSort: number
+  status: string
+  createTime?: string | null
+  remark?: string | null
+  flag?: boolean
 }
 
 export interface SystemRole {

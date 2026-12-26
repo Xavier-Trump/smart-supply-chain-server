@@ -1,5 +1,103 @@
 basePath: /
 definitions:
+  model.CreateConfigBody:
+    properties:
+      configKey:
+        description: 参数键名
+        maxLength: 100
+        type: string
+      configName:
+        description: 参数名称
+        maxLength: 100
+        type: string
+      configType:
+        description: 系统内置 Y是 N否
+        enum:
+        - "Y"
+        - "N"
+        type: string
+      configValue:
+        description: 参数键值
+        maxLength: 500
+        type: string
+      remark:
+        description: 备注
+        maxLength: 500
+        type: string
+    required:
+    - configKey
+    - configName
+    - configValue
+    type: object
+  model.CreateDictDataBody:
+    properties:
+      cssClass:
+        description: 样式属性
+        type: string
+      dictLabel:
+        description: 字典标签
+        type: string
+      dictSort:
+        description: 字典排序
+        type: integer
+      dictType:
+        description: 字典类型
+        type: string
+      dictValue:
+        description: 字典键值
+        type: string
+      isDefault:
+        description: 是否默认 Y是 N否
+        type: string
+      listClass:
+        description: 表格回显样式
+        type: string
+      remark:
+        description: 备注
+        type: string
+      status:
+        description: 状态 0正常 1停用
+        type: string
+    required:
+    - dictLabel
+    - dictType
+    - dictValue
+    type: object
+  model.CreateDictTypeBody:
+    properties:
+      dictName:
+        description: 字典名称
+        type: string
+      dictType:
+        description: 字典类型
+        type: string
+      remark:
+        description: 备注
+        type: string
+      status:
+        description: 状态 0正常 1停用
+        type: string
+    required:
+    - dictName
+    - dictType
+    type: object
+  model.CreateNoticeBody:
+    properties:
+      noticeContent:
+        description: 编辑时省略表示保留，空串表示清空
+        type: string
+      noticeTitle:
+        type: string
+      noticeType:
+        description: 1通知 2公告
+        type: string
+      status:
+        description: 0正常 1关闭
+        type: string
+    required:
+    - noticeTitle
+    - noticeType
+    type: object
   model.LoginBody:
     properties:
       code:
@@ -15,6 +113,238 @@ definitions:
     required:
     - password
     - username
+    type: object
+  model.OnlineUser:
+    properties:
+      browser:
+        description: 浏览器
+        type: string
+      deptName:
+        description: 部门名称
+        type: string
+      ipaddr:
+        description: 登录地址
+        type: string
+      loginLocation:
+        description: 登录地点
+        type: string
+      loginTime:
+        description: 登录时间 Unix 毫秒
+        type: integer
+      os:
+        description: 操作系统
+        type: string
+      tokenId:
+        description: Redis 会话 UUID
+        type: string
+      userName:
+        description: 登录名称
+        type: string
+    type: object
+  model.ProfileBody:
+    properties:
+      email:
+        maxLength: 50
+        type: string
+      nickName:
+        maxLength: 30
+        type: string
+      phonenumber:
+        type: string
+      sex:
+        enum:
+        - "0"
+        - "1"
+        - "2"
+        type: string
+    required:
+    - email
+    - nickName
+    - phonenumber
+    type: object
+  model.ProfileDept:
+    properties:
+      deptName:
+        type: string
+    type: object
+  model.ProfileDetail:
+    properties:
+      avatar:
+        type: string
+      createTime:
+        type: string
+      dept:
+        $ref: '#/definitions/model.ProfileDept'
+      email:
+        maxLength: 50
+        type: string
+      nickName:
+        maxLength: 30
+        type: string
+      phonenumber:
+        type: string
+      sex:
+        enum:
+        - "0"
+        - "1"
+        - "2"
+        type: string
+      userId:
+        type: integer
+      userName:
+        type: string
+    required:
+    - email
+    - nickName
+    - phonenumber
+    type: object
+  model.ProfilePasswordBody:
+    properties:
+      newPassword:
+        maxLength: 20
+        minLength: 6
+        type: string
+      oldPassword:
+        type: string
+    required:
+    - newPassword
+    - oldPassword
+    type: object
+  model.SysNotice:
+    properties:
+      createBy:
+        type: string
+      createTime:
+        type: string
+      noticeContent:
+        type: string
+      noticeId:
+        type: integer
+      noticeTitle:
+        type: string
+      noticeType:
+        type: string
+      remark:
+        type: string
+      status:
+        type: string
+      updateBy:
+        type: string
+      updateTime:
+        type: string
+    type: object
+  model.UpdateConfigBody:
+    properties:
+      configId:
+        description: 参数主键
+        type: integer
+      configKey:
+        description: 参数键名
+        maxLength: 100
+        type: string
+      configName:
+        description: 参数名称
+        maxLength: 100
+        type: string
+      configType:
+        description: 系统内置 Y是 N否
+        enum:
+        - "Y"
+        - "N"
+        type: string
+      configValue:
+        description: 参数键值
+        maxLength: 500
+        type: string
+      remark:
+        description: 备注
+        maxLength: 500
+        type: string
+    required:
+    - configId
+    - configKey
+    - configName
+    - configValue
+    type: object
+  model.UpdateDictDataBody:
+    properties:
+      cssClass:
+        description: 样式属性
+        type: string
+      dictCode:
+        description: 字典编码
+        type: integer
+      dictLabel:
+        description: 字典标签
+        type: string
+      dictSort:
+        description: 字典排序
+        type: integer
+      dictType:
+        description: 字典类型
+        type: string
+      dictValue:
+        description: 字典键值
+        type: string
+      isDefault:
+        description: 是否默认 Y是 N否
+        type: string
+      listClass:
+        description: 表格回显样式
+        type: string
+      remark:
+        description: 备注
+        type: string
+      status:
+        description: 状态
+        type: string
+    required:
+    - dictCode
+    - dictLabel
+    - dictType
+    - dictValue
+    type: object
+  model.UpdateDictTypeBody:
+    properties:
+      dictId:
+        description: 字典主键
+        type: integer
+      dictName:
+        description: 字典名称
+        type: string
+      dictType:
+        description: 字典类型
+        type: string
+      remark:
+        description: 备注
+        type: string
+      status:
+        description: 状态
+        type: string
+    required:
+    - dictId
+    - dictName
+    - dictType
+    type: object
+  model.UpdateNoticeBody:
+    properties:
+      noticeContent:
+        description: 编辑时省略表示保留，空串表示清空
+        type: string
+      noticeId:
+        type: integer
+      noticeTitle:
+        type: string
+      noticeType:
+        description: 1通知 2公告
+        type: string
+      status:
+        description: 0正常 1关闭
+        type: string
+    required:
+    - noticeId
+    - noticeTitle
+    - noticeType
     type: object
   response.PageResult:
     properties:
@@ -40,7 +370,7 @@ info:
   description: |-
     智慧供应链管理系统后端接口文档（Go + Gin 重写版）
     工作流引擎 API 对标原项目 Flowable 流程定义/实例/任务三组接口
-    所有需认证接口须在请求头携带 Authorization: Bearer {token}（除登录、验证码、健康检查、Swagger 文档外）
+    所有需认证接口须在请求头携带 Authorization: Bearer {token}（除登录、验证码、健康检查、头像读取、Swagger 文档外）
   title: 智慧供应链管理系统 API
   version: "1.0"
 paths:
@@ -283,6 +613,245 @@ paths:
       summary: 查询流程定义版本历史
       tags:
       - 流程定义
+  /flowable/form:
+    post:
+      consumes:
+      - application/json
+      description: 新增动态表单模板，formContent 为前端拖拽设计器生成的 JSON 定义
+      parameters:
+      - description: 表单请求体
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 操作成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 新增表单模板
+      tags:
+      - 表单
+    put:
+      consumes:
+      - application/json
+      description: 按表单ID编辑动态表单模板
+      parameters:
+      - description: 表单请求体
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 操作成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 编辑表单模板
+      tags:
+      - 表单
+  /flowable/form/{formId}:
+    get:
+      consumes:
+      - application/json
+      description: 按表单ID查询表单模板详情
+      parameters:
+      - description: 表单ID
+        in: path
+        name: formId
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 查询表单详情
+      tags:
+      - 表单
+  /flowable/form/{formIds}:
+    delete:
+      consumes:
+      - application/json
+      description: 按表单ID删除表单模板，支持逗号分隔批量删除
+      parameters:
+      - description: 表单ID（多个用逗号分隔）
+        in: path
+        name: formIds
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 删除成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 删除表单模板
+      tags:
+      - 表单
+  /flowable/form/addDeployForm:
+    post:
+      consumes:
+      - application/json
+      description: 幂等挂载，同一流程重复挂载同一表单直接返回成功
+      parameters:
+      - description: 挂载请求体
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 挂载成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 挂载表单到流程
+      tags:
+      - 表单
+  /flowable/form/export:
+    post:
+      consumes:
+      - application/json
+      description: 按表单名称过滤并导出全部表单模板为 Excel 文件
+      parameters:
+      - description: 表单名称模糊搜索
+        in: query
+        name: formName
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 导出成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 导出表单模板
+      tags:
+      - 表单
+  /flowable/form/formList:
+    get:
+      consumes:
+      - application/json
+      description: 不分页返回全部表单模板，按表单名称模糊搜索（发起流程选择表单时使用）
+      parameters:
+      - description: 表单名称模糊搜索
+        in: query
+        name: formName
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 获取全部表单列表
+      tags:
+      - 表单
+  /flowable/form/list:
+    get:
+      consumes:
+      - application/json
+      description: 按表单名称模糊搜索并分页返回表单模板列表
+      parameters:
+      - description: 表单名称模糊搜索
+        in: query
+        name: formName
+        type: string
+      - default: 1
+        description: 页码，默认 1
+        in: query
+        name: pageNum
+        type: integer
+      - default: 10
+        description: 每页条数，默认 10
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            $ref: '#/definitions/response.PageResult'
+      security:
+      - BearerAuth: []
+      summary: 分页查询表单列表
+      tags:
+      - 表单
+  /flowable/form/startFormData:
+    get:
+      consumes:
+      - application/json
+      description: 按流程定义ID（deployId）返回其挂载的初始表单内容 JSON
+      parameters:
+      - description: 流程定义ID（deployId）
+        in: query
+        name: deployId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 获取发起流程时的表单数据
+      tags:
+      - 表单
+  /flowable/form/taskFormData:
+    get:
+      consumes:
+      - application/json
+      description: 按任务ID返回流程变量：历史字段只读（disabled=true） + 当前节点新表单字段合并
+      parameters:
+      - description: 任务ID
+        in: query
+        name: taskId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 获取任务表单回显数据
+      tags:
+      - 表单
   /flowable/instance/{instanceId}:
     get:
       description: 按流程实例ID查询详情
@@ -871,6 +1440,1201 @@ paths:
       summary: 用户登录
       tags:
       - 认证
+  /logout:
+    post:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 退出成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 退出登录
+      tags:
+      - 认证
+  /monitor/logininfor/{infoIds}:
+    delete:
+      parameters:
+      - description: 访问编号，多个用逗号分隔
+        in: path
+        name: infoIds
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 删除成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 删除登录日志
+      tags:
+      - 登录日志
+  /monitor/logininfor/clean:
+    delete:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 清空成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 清空登录日志
+      tags:
+      - 登录日志
+  /monitor/logininfor/export:
+    post:
+      parameters:
+      - description: 登录地址
+        in: query
+        name: ipaddr
+        type: string
+      - description: 用户名称
+        in: query
+        name: userName
+        type: string
+      - description: 登录状态 0成功 1失败
+        in: query
+        name: status
+        type: string
+      - description: 开始时间
+        in: query
+        name: params[beginTime]
+        type: string
+      - description: 结束时间
+        in: query
+        name: params[endTime]
+        type: string
+      - description: 排序字段 loginTime 或 userName
+        in: query
+        name: orderByColumn
+        type: string
+      - description: 排序方向 ascending 或 descending
+        in: query
+        name: isAsc
+        type: string
+      produces:
+      - application/octet-stream
+      responses:
+        "200":
+          description: 登录日志.xlsx
+          schema:
+            type: file
+      security:
+      - BearerAuth: []
+      summary: 按条件导出登录日志
+      tags:
+      - 登录日志
+  /monitor/logininfor/list:
+    get:
+      parameters:
+      - description: 登录地址
+        in: query
+        name: ipaddr
+        type: string
+      - description: 用户名称
+        in: query
+        name: userName
+        type: string
+      - description: 登录状态 0成功 1失败
+        in: query
+        name: status
+        type: string
+      - description: 开始时间
+        in: query
+        name: params[beginTime]
+        type: string
+      - description: 结束时间
+        in: query
+        name: params[endTime]
+        type: string
+      - description: 排序字段 loginTime 或 userName
+        in: query
+        name: orderByColumn
+        type: string
+      - description: 排序方向 ascending 或 descending
+        in: query
+        name: isAsc
+        type: string
+      - default: 1
+        description: 页码
+        in: query
+        name: pageNum
+        type: integer
+      - default: 10
+        description: 每页条数
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            $ref: '#/definitions/response.PageResult'
+      security:
+      - BearerAuth: []
+      summary: 分页查询登录日志
+      tags:
+      - 登录日志
+  /monitor/logininfor/unlock/{userName}:
+    get:
+      parameters:
+      - description: 用户名称
+        in: path
+        name: userName
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 解锁成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 解除用户登录锁定
+      tags:
+      - 登录日志
+  /monitor/online/{tokenId}:
+    delete:
+      description: 只删除指定终端的登录会话，同一账号的其他终端可继续使用
+      parameters:
+      - description: 会话编号
+        in: path
+        name: tokenId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 下线成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 强制下线
+      tags:
+      - 在线用户
+  /monitor/online/list:
+    get:
+      description: 按登录地址和用户名称精确筛选，返回全部匹配的登录会话，供前端分页
+      parameters:
+      - description: 登录地址
+        in: query
+        name: ipaddr
+        type: string
+      - description: 用户名称
+        in: query
+        name: userName
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.PageResult'
+            - properties:
+                rows:
+                  items:
+                    $ref: '#/definitions/model.OnlineUser'
+                  type: array
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 查询在线用户
+      tags:
+      - 在线用户
+  /monitor/operlog/{operIds}:
+    delete:
+      parameters:
+      - description: 日志编号，多个用逗号分隔
+        in: path
+        name: operIds
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 删除成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 删除操作日志
+      tags:
+      - 操作日志
+  /monitor/operlog/clean:
+    delete:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 清空成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 清空操作日志
+      tags:
+      - 操作日志
+  /monitor/operlog/export:
+    post:
+      parameters:
+      - description: 操作地址
+        in: query
+        name: operIp
+        type: string
+      - description: 操作人员
+        in: query
+        name: operName
+        type: string
+      - description: 系统模块
+        in: query
+        name: title
+        type: string
+      - description: 操作类型
+        in: query
+        name: businessType
+        type: integer
+      - description: 操作状态 0成功 1失败
+        in: query
+        name: status
+        type: string
+      - description: 开始时间
+        in: query
+        name: params[beginTime]
+        type: string
+      - description: 结束时间
+        in: query
+        name: params[endTime]
+        type: string
+      - description: 排序字段 operTime、operName 或 costTime
+        in: query
+        name: orderByColumn
+        type: string
+      - description: 排序方向 ascending 或 descending
+        in: query
+        name: isAsc
+        type: string
+      produces:
+      - application/octet-stream
+      responses:
+        "200":
+          description: 操作日志.xlsx
+          schema:
+            type: file
+      security:
+      - BearerAuth: []
+      summary: 按条件导出操作日志摘要
+      tags:
+      - 操作日志
+  /monitor/operlog/list:
+    get:
+      parameters:
+      - description: 操作地址
+        in: query
+        name: operIp
+        type: string
+      - description: 操作人员
+        in: query
+        name: operName
+        type: string
+      - description: 系统模块
+        in: query
+        name: title
+        type: string
+      - description: 操作类型
+        in: query
+        name: businessType
+        type: integer
+      - description: 操作状态 0成功 1失败
+        in: query
+        name: status
+        type: string
+      - description: 开始时间
+        in: query
+        name: params[beginTime]
+        type: string
+      - description: 结束时间
+        in: query
+        name: params[endTime]
+        type: string
+      - description: 排序字段 operTime、operName 或 costTime
+        in: query
+        name: orderByColumn
+        type: string
+      - description: 排序方向 ascending 或 descending
+        in: query
+        name: isAsc
+        type: string
+      - default: 1
+        description: 页码
+        in: query
+        name: pageNum
+        type: integer
+      - default: 10
+        description: 每页条数
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            $ref: '#/definitions/response.PageResult'
+      security:
+      - BearerAuth: []
+      summary: 分页查询操作日志
+      tags:
+      - 操作日志
+  /profile/avatar/{filename}:
+    get:
+      parameters:
+      - description: 头像文件名
+        in: path
+        name: filename
+        required: true
+        type: string
+      produces:
+      - image/png
+      responses:
+        "200":
+          description: 头像图片
+          schema:
+            type: file
+        "404":
+          description: 头像不存在
+          schema:
+            type: string
+      summary: 获取头像图片
+      tags:
+      - 个人中心
+  /system/config:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 新增参数配置请求体
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.CreateConfigBody'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 操作成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 新增参数配置
+      tags:
+      - 参数配置
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 修改参数配置请求体
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.UpdateConfigBody'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 操作成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 修改参数配置
+      tags:
+      - 参数配置
+  /system/config/{configId}:
+    get:
+      parameters:
+      - description: 参数主键
+        in: path
+        name: configId
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 查询参数配置详情
+      tags:
+      - 参数配置
+  /system/config/{configIds}:
+    delete:
+      parameters:
+      - description: 参数主键（多个用逗号分隔）
+        in: path
+        name: configIds
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 操作成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 删除参数配置
+      tags:
+      - 参数配置
+  /system/config/configKey/{configKey}:
+    get:
+      parameters:
+      - description: 完整参数键名
+        in: path
+        name: configKey
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 根据参数键名查询参数值
+      tags:
+      - 参数配置
+  /system/config/export:
+    post:
+      parameters:
+      - description: 参数名称
+        in: query
+        name: configName
+        type: string
+      - description: 参数键名
+        in: query
+        name: configKey
+        type: string
+      - description: 系统内置 Y是 N否
+        in: query
+        name: configType
+        type: string
+      - description: 开始日期 YYYY-MM-DD
+        in: query
+        name: params[beginTime]
+        type: string
+      - description: 结束日期 YYYY-MM-DD
+        in: query
+        name: params[endTime]
+        type: string
+      produces:
+      - application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+      responses:
+        "200":
+          description: 参数数据
+          schema:
+            type: file
+      security:
+      - BearerAuth: []
+      summary: 导出参数配置
+      tags:
+      - 参数配置
+  /system/config/list:
+    get:
+      parameters:
+      - description: 参数名称
+        in: query
+        name: configName
+        type: string
+      - description: 参数键名
+        in: query
+        name: configKey
+        type: string
+      - description: 系统内置 Y是 N否
+        in: query
+        name: configType
+        type: string
+      - description: 开始日期 YYYY-MM-DD
+        in: query
+        name: params[beginTime]
+        type: string
+      - description: 结束日期 YYYY-MM-DD
+        in: query
+        name: params[endTime]
+        type: string
+      - default: 1
+        description: 页码
+        in: query
+        name: pageNum
+        type: integer
+      - default: 10
+        description: 每页条数
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            $ref: '#/definitions/response.PageResult'
+      security:
+      - BearerAuth: []
+      summary: 分页查询参数配置
+      tags:
+      - 参数配置
+  /system/config/refreshCache:
+    delete:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 刷新成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 刷新参数缓存
+      tags:
+      - 参数配置
+  /system/dict/data:
+    post:
+      consumes:
+      - application/json
+      description: 新增字典数据，写入成功后刷新所属字典类型的缓存
+      parameters:
+      - description: 字典数据请求体
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.CreateDictDataBody'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 操作成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 新增字典数据
+      tags:
+      - 字典
+    put:
+      consumes:
+      - application/json
+      description: 编辑字典数据，写入成功后刷新所属字典类型的缓存
+      parameters:
+      - description: 字典数据请求体
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.UpdateDictDataBody'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 操作成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 编辑字典数据
+      tags:
+      - 字典
+  /system/dict/data/{dictCode}:
+    get:
+      consumes:
+      - application/json
+      description: 按字典编码查询字典数据详情
+      parameters:
+      - description: 字典编码
+        in: path
+        name: dictCode
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 查询字典数据详情
+      tags:
+      - 字典
+  /system/dict/data/{dictCodes}:
+    delete:
+      consumes:
+      - application/json
+      description: 按字典编码删除字典数据，支持逗号分隔批量删除；删除后刷新所属类型缓存
+      parameters:
+      - description: 字典编码（多个用逗号分隔）
+        in: path
+        name: dictCodes
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 删除成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 删除字典数据
+      tags:
+      - 字典
+  /system/dict/data/export:
+    post:
+      consumes:
+      - application/json
+      description: 按筛选条件导出全部字典数据为 Excel 文件
+      parameters:
+      - description: 字典类型
+        in: query
+        name: dictType
+        type: string
+      - description: 字典标签模糊搜索
+        in: query
+        name: dictLabel
+        type: string
+      - description: 状态 0正常 1停用
+        in: query
+        name: status
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 导出成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 导出字典数据
+      tags:
+      - 字典
+  /system/dict/data/list:
+    get:
+      consumes:
+      - application/json
+      description: 按字典类型精确过滤、字典标签模糊搜索并分页返回字典数据
+      parameters:
+      - description: 字典类型
+        in: query
+        name: dictType
+        type: string
+      - description: 字典标签模糊搜索
+        in: query
+        name: dictLabel
+        type: string
+      - description: 状态 0正常 1停用
+        in: query
+        name: status
+        type: string
+      - default: 1
+        description: 页码，默认 1
+        in: query
+        name: pageNum
+        type: integer
+      - default: 10
+        description: 每页条数，默认 10
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            $ref: '#/definitions/response.PageResult'
+      security:
+      - BearerAuth: []
+      summary: 分页查询字典数据列表
+      tags:
+      - 字典
+  /system/dict/data/type/{dictType}:
+    get:
+      consumes:
+      - application/json
+      description: 返回指定类型下所有启用的字典数据，按 dict_sort 升序；优先命中 Redis 缓存
+      parameters:
+      - description: 字典类型
+        in: path
+        name: dictType
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 按字典类型查询字典数据
+      tags:
+      - 字典
+  /system/dict/type:
+    post:
+      consumes:
+      - application/json
+      description: 新增字典类型，字典类型字段不可重复
+      parameters:
+      - description: 字典类型请求体
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.CreateDictTypeBody'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 操作成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 新增字典类型
+      tags:
+      - 字典
+    put:
+      consumes:
+      - application/json
+      description: 编辑字典类型，修改字典类型时会同步迁移该类型下的字典数据
+      parameters:
+      - description: 字典类型请求体
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.UpdateDictTypeBody'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 操作成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 编辑字典类型
+      tags:
+      - 字典
+  /system/dict/type/{dictId}:
+    get:
+      consumes:
+      - application/json
+      description: 按字典主键查询字典类型详情
+      parameters:
+      - description: 字典主键
+        in: path
+        name: dictId
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 查询字典类型详情
+      tags:
+      - 字典
+  /system/dict/type/{dictIds}:
+    delete:
+      consumes:
+      - application/json
+      description: 按字典主键删除字典类型，支持逗号分隔批量删除；已分配字典数据的类型不允许删除
+      parameters:
+      - description: 字典主键（多个用逗号分隔）
+        in: path
+        name: dictIds
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 删除成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 删除字典类型
+      tags:
+      - 字典
+  /system/dict/type/export:
+    post:
+      consumes:
+      - application/json
+      description: 按筛选条件导出全部字典类型为 Excel 文件
+      parameters:
+      - description: 字典名称模糊搜索
+        in: query
+        name: dictName
+        type: string
+      - description: 字典类型模糊搜索
+        in: query
+        name: dictType
+        type: string
+      - description: 状态 0正常 1停用
+        in: query
+        name: status
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 导出成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 导出字典类型
+      tags:
+      - 字典
+  /system/dict/type/list:
+    get:
+      consumes:
+      - application/json
+      description: 按字典名称、字典类型模糊搜索，按状态精确过滤并分页返回
+      parameters:
+      - description: 字典名称模糊搜索
+        in: query
+        name: dictName
+        type: string
+      - description: 字典类型模糊搜索
+        in: query
+        name: dictType
+        type: string
+      - description: 状态 0正常 1停用
+        in: query
+        name: status
+        type: string
+      - default: 1
+        description: 页码，默认 1
+        in: query
+        name: pageNum
+        type: integer
+      - default: 10
+        description: 每页条数，默认 10
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            $ref: '#/definitions/response.PageResult'
+      security:
+      - BearerAuth: []
+      summary: 分页查询字典类型列表
+      tags:
+      - 字典
+  /system/dict/type/optionselect:
+    get:
+      consumes:
+      - application/json
+      description: 不分页返回全部字典类型，供字典数据页面选择所属类型
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 获取字典类型下拉列表
+      tags:
+      - 字典
+  /system/dict/type/refreshCache:
+    delete:
+      consumes:
+      - application/json
+      description: 清空所有字典缓存键并按数据库中的启用数据重新预热
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 刷新成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 刷新字典缓存
+      tags:
+      - 字典
+  /system/notice:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 公告表单
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.CreateNoticeBody'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 操作成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 新增通知公告
+      tags:
+      - 通知公告
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 公告表单
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.UpdateNoticeBody'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 操作成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 修改通知公告
+      tags:
+      - 通知公告
+  /system/notice/{noticeId}:
+    get:
+      parameters:
+      - description: 公告编号
+        in: path
+        name: noticeId
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.SysNotice'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 查询通知公告详情
+      tags:
+      - 通知公告
+  /system/notice/{noticeIds}:
+    delete:
+      parameters:
+      - description: 公告编号，多个用逗号分隔
+        in: path
+        name: noticeIds
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 操作成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 删除通知公告
+      tags:
+      - 通知公告
+  /system/notice/list:
+    get:
+      parameters:
+      - description: 公告标题模糊搜索
+        in: query
+        name: noticeTitle
+        type: string
+      - description: 创建者模糊搜索
+        in: query
+        name: createBy
+        type: string
+      - description: 公告类型 1通知 2公告
+        in: query
+        name: noticeType
+        type: string
+      - default: 1
+        description: 页码
+        in: query
+        name: pageNum
+        type: integer
+      - default: 10
+        description: 每页条数
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.PageResult'
+            - properties:
+                rows:
+                  items:
+                    $ref: '#/definitions/model.SysNotice'
+                  type: array
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 分页查询通知公告摘要
+      tags:
+      - 通知公告
+  /system/user/profile:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 查询成功
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.ProfileDetail'
+                postGroup:
+                  type: string
+                roleGroup:
+                  type: string
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 查询个人信息
+      tags:
+      - 个人中心
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 个人资料
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.ProfileBody'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 修改成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 修改个人资料
+      tags:
+      - 个人中心
+  /system/user/profile/avatar:
+    post:
+      consumes:
+      - multipart/form-data
+      parameters:
+      - description: JPG 或 PNG，最大 5 MB，宽高不超过 2048 像素
+        in: formData
+        name: avatarfile
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 上传成功
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                imgUrl:
+                  type: string
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 上传本人头像
+      tags:
+      - 个人中心
+  /system/user/profile/updatePwd:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 旧密码和新密码
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.ProfilePasswordBody'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 修改成功
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: 修改本人密码
+      tags:
+      - 个人中心
 schemes:
 - http
 securityDefinitions:

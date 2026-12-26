@@ -9,6 +9,7 @@ import (
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/model"
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/repository"
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 // ErrDeptNameDuplicate 部门名称已存在
@@ -23,8 +24,14 @@ var ErrDeptHasUsers = errors.New("部门存在用户,不允许删除")
 // ErrDeptDisabled 部门停用，不允许新增
 var ErrDeptDisabled = errors.New("部门停用，不允许新增")
 
-// ErrCircularParent 上级部门不能是自己
-var ErrCircularParent = errors.New("上级部门不能是自己")
+// ErrDeptParentDisabled 不能迁入停用的部门
+var ErrDeptParentDisabled = errors.New("上级部门已停用，不允许迁入")
+
+// ErrDeptNotFound 部门已经被删除或不存在
+var ErrDeptNotFound = errors.New("部门不存在或已删除，请刷新后重试")
+
+// ErrCircularParent 上级部门不能是自己或自己的子孙
+var ErrCircularParent = errors.New("上级部门不能是自己或下级部门")
 
 // ErrDeptHasActiveChildren 该部门包含未停用的子部门
 var ErrDeptHasActiveChildren = errors.New("该部门包含未停用的子部门")
@@ -152,38 +159,57 @@ func toTreeSelect(depts []*model.SysDept) []*TreeSelect {
 	return result
 }
 
+// writeDept 在同一事务内校验上级并更新部门树
+func (s *DeptService) writeDept(fn func(*DeptService) error) error {
+	repo, ok := s.repo.(*repository.DeptRepo)
+	if !ok {
+		return fn(s)
+	}
+	return repo.Transaction(func(tx *repository.DeptRepo) error {
+		return fn(NewDeptService(tx))
+	})
+}
+
+// checkDeptName 同级部门名称不能重复，查询失败时终止写入
+func (s *DeptService) checkDeptName(name string, parentID, deptID int64) error {
+	existing, err := s.repo.CheckDeptNameUnique(name, parentID, deptID)
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return fmt.Errorf("查询同级部门失败: %w", err)
+	}
+	if existing != nil {
+		return ErrDeptNameDuplicate
+	}
+	return nil
+}
+
 // InsertDept 新增部门，对标原项目 SysDeptServiceImpl.insertDept
 func (s *DeptService) InsertDept(c *gin.Context, body *model.CreateDeptBody) error {
 	loginUser, err := getLoginUser(c)
 	if err != nil {
 		return err
 	}
+	return s.writeDept(func(tx *DeptService) error {
+		return tx.insertDept(loginUser.UserName, body)
+	})
+}
 
-	// 如果 parentID != 0，检查父部门状态
+func (s *DeptService) insertDept(userName string, body *model.CreateDeptBody) error {
+	// 顶级部门的祖先固定为 0，子部门沿用校验过的上级路径
+	ancestors := "0"
 	if body.ParentID != 0 {
-		parent, err := s.repo.GetByID(body.ParentID)
+		parent, err := s.GetDeptDetail(body.ParentID)
 		if err != nil {
-			return fmt.Errorf("查询父部门失败: %w", err)
+			return err
 		}
 		if parent.Status != "0" {
 			return ErrDeptDisabled
 		}
+		ancestors = parent.Ancestors + "," + strconv.FormatInt(parent.DeptID, 10)
 	}
 
 	// 唯一性校验
-	if existing, _ := s.repo.CheckDeptNameUnique(body.DeptName, body.ParentID, 0); existing != nil {
-		return ErrDeptNameDuplicate
-	}
-
-	// 拼接 ancestors
-	var ancestors string
-	if body.ParentID == 0 {
-		ancestors = "0"
-	} else {
-		parent, _ := s.repo.GetByID(body.ParentID)
-		if parent != nil {
-			ancestors = parent.Ancestors + "," + strconv.FormatInt(parent.DeptID, 10)
-		}
+	if err := s.checkDeptName(body.DeptName, body.ParentID, 0); err != nil {
+		return err
 	}
 
 	// 构造 SysDept 实体
@@ -201,7 +227,7 @@ func (s *DeptService) InsertDept(c *gin.Context, body *model.CreateDeptBody) err
 		Email:     body.Email,
 		Status:    status,
 		DelFlag:   "0",
-		CreateBy:  loginUser.UserName,
+		CreateBy:  userName,
 	}
 
 	return s.repo.Insert(&dept)
@@ -213,11 +239,16 @@ func (s *DeptService) UpdateDept(c *gin.Context, body *model.UpdateDeptBody) err
 	if err != nil {
 		return err
 	}
+	return s.writeDept(func(tx *DeptService) error {
+		return tx.updateDept(loginUser.UserName, body)
+	})
+}
 
+func (s *DeptService) updateDept(userName string, body *model.UpdateDeptBody) error {
 	// 查旧部门
-	oldDept, err := s.repo.GetByID(body.DeptID)
+	oldDept, err := s.GetDeptDetail(body.DeptID)
 	if err != nil {
-		return fmt.Errorf("查询部门失败: %w", err)
+		return err
 	}
 
 	// 父部门不能是自己
@@ -225,22 +256,34 @@ func (s *DeptService) UpdateDept(c *gin.Context, body *model.UpdateDeptBody) err
 		return ErrCircularParent
 	}
 
-	// 查新父部门
-	var newParent *model.SysDept
+	// 编辑时重新校验上级，防止下拉树加载后部门层级又发生变化
+	newAncestors := "0"
 	if body.ParentID != 0 {
-		newParent, err = s.repo.GetByID(body.ParentID)
+		newParent, err := s.GetDeptDetail(body.ParentID)
 		if err != nil {
-			return fmt.Errorf("查询父部门失败: %w", err)
+			return err
 		}
+		if newParent.ParentID == body.DeptID || ancestorsContains(newParent.Ancestors, strconv.FormatInt(body.DeptID, 10)) {
+			return ErrCircularParent
+		}
+		// 原上级停用时仍允许编辑原部门，启用时沿用原型的祖先联动逻辑
+		if oldDept.ParentID != body.ParentID && newParent.Status != "0" {
+			return ErrDeptParentDisabled
+		}
+		newAncestors = newParent.Ancestors + "," + strconv.FormatInt(newParent.DeptID, 10)
 	}
 
 	// 唯一性校验
-	if existing, _ := s.repo.CheckDeptNameUnique(body.DeptName, body.ParentID, body.DeptID); existing != nil {
-		return ErrDeptNameDuplicate
+	if err := s.checkDeptName(body.DeptName, body.ParentID, body.DeptID); err != nil {
+		return err
 	}
 
+	status := body.Status
+	if status == "" {
+		status = oldDept.Status
+	}
 	// 如果状态为停用，检查是否有未停用的子部门
-	if body.Status == "1" {
+	if status == "1" {
 		count, err := s.repo.SelectNormalChildrenDeptByID(body.DeptID)
 		if err != nil {
 			return fmt.Errorf("查询子部门失败: %w", err)
@@ -248,14 +291,6 @@ func (s *DeptService) UpdateDept(c *gin.Context, body *model.UpdateDeptBody) err
 		if count > 0 {
 			return ErrDeptHasActiveChildren
 		}
-	}
-
-	// 拼接新的 ancestors
-	var newAncestors string
-	if body.ParentID == 0 {
-		newAncestors = "0"
-	} else if newParent != nil {
-		newAncestors = newParent.Ancestors + "," + strconv.FormatInt(newParent.DeptID, 10)
 	}
 
 	oldAncestors := oldDept.Ancestors
@@ -288,8 +323,8 @@ func (s *DeptService) UpdateDept(c *gin.Context, body *model.UpdateDeptBody) err
 		Leader:    body.Leader,
 		Phone:     body.Phone,
 		Email:     body.Email,
-		Status:    body.Status,
-		UpdateBy:  loginUser.UserName,
+		Status:    status,
+		UpdateBy:  userName,
 	}
 
 	if err := s.repo.Update(&dept); err != nil {
@@ -297,7 +332,7 @@ func (s *DeptService) UpdateDept(c *gin.Context, body *model.UpdateDeptBody) err
 	}
 
 	// 如果部门是正常状态且有祖先，批量启用所有上级部门
-	if body.Status == "0" && newAncestors != "0" {
+	if status == "0" && newAncestors != "0" {
 		// 解析 ancestors 为一串 deptID
 		parts := strings.Split(newAncestors, ",")
 		var deptIDs []int64
@@ -322,6 +357,16 @@ func (s *DeptService) UpdateDept(c *gin.Context, body *model.UpdateDeptBody) err
 
 // DeleteDept 逻辑删除部门，对标原项目 SysDeptServiceImpl.deleteDeptById
 func (s *DeptService) DeleteDept(c *gin.Context, deptID int64) error {
+	return s.writeDept(func(tx *DeptService) error {
+		// 与新增子部门和迁入操作锁定同一行，避免检查通过后又有子部门挂入
+		if _, err := tx.GetDeptDetail(deptID); err != nil {
+			return err
+		}
+		return tx.deleteDept(deptID)
+	})
+}
+
+func (s *DeptService) deleteDept(deptID int64) error {
 	// 检查是否有子部门
 	hasChild, err := s.repo.HasChildByDeptID(deptID)
 	if err != nil {
@@ -345,7 +390,11 @@ func (s *DeptService) DeleteDept(c *gin.Context, deptID int64) error {
 
 // GetDeptDetail 查询部门详情
 func (s *DeptService) GetDeptDetail(deptID int64) (*model.SysDept, error) {
-	return s.repo.GetByID(deptID)
+	dept, err := s.repo.GetByID(deptID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrDeptNotFound
+	}
+	return dept, err
 }
 
 // ExcludeChild 排除指定节点及其子孙，对标原项目 SysDeptServiceImpl.excludeChild

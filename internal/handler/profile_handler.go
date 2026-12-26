@@ -12,7 +12,7 @@ import (
 
 // ProfileHandler 处理登录用户资料和动态菜单请求
 type ProfileHandler struct {
-	menuSvc *service.MenuService
+	menuSvc  *service.MenuService
 	userRepo *repository.UserRepo
 }
 
@@ -45,6 +45,7 @@ func (h *ProfileHandler) GetInfo(c *gin.Context) {
 			"userId":   currentUser.UserID,
 			"userName": currentUser.UserName,
 			"nickName": currentUser.NickName,
+			"avatar":   currentUser.Avatar,
 		},
 		"roles":       user.Roles,
 		"permissions": user.Permissions,

@@ -67,6 +67,10 @@ func (h *DeptHandler) GetInfo(c *gin.Context) {
 
 	dept, err := h.deptSvc.GetDeptDetail(deptID)
 	if err != nil {
+		if errors.Is(err, service.ErrDeptNotFound) {
+			c.JSON(http.StatusOK, response.Error(err.Error()))
+			return
+		}
 		log.Printf("[ERROR] 查询部门详情失败: %v", err)
 		c.JSON(http.StatusOK, response.Error("系统繁忙，请稍后再试"))
 		return
@@ -85,11 +89,7 @@ func (h *DeptHandler) Add(c *gin.Context) {
 
 	err := h.deptSvc.InsertDept(c, &body)
 	if err != nil {
-		if errors.Is(err, service.ErrDeptDisabled) {
-			c.JSON(http.StatusOK, response.Error(err.Error()))
-			return
-		}
-		if errors.Is(err, service.ErrDeptNameDuplicate) {
+		if errors.Is(err, service.ErrDeptDisabled) || errors.Is(err, service.ErrDeptNotFound) || errors.Is(err, service.ErrDeptNameDuplicate) {
 			c.JSON(http.StatusOK, response.Error(err.Error()))
 			return
 		}
@@ -111,15 +111,9 @@ func (h *DeptHandler) Edit(c *gin.Context) {
 
 	err := h.deptSvc.UpdateDept(c, &body)
 	if err != nil {
-		if errors.Is(err, service.ErrDeptNameDuplicate) {
-			c.JSON(http.StatusOK, response.Error(err.Error()))
-			return
-		}
-		if errors.Is(err, service.ErrCircularParent) {
-			c.JSON(http.StatusOK, response.Error(err.Error()))
-			return
-		}
-		if errors.Is(err, service.ErrDeptHasActiveChildren) {
+		if errors.Is(err, service.ErrDeptNameDuplicate) || errors.Is(err, service.ErrCircularParent) ||
+			errors.Is(err, service.ErrDeptHasActiveChildren) || errors.Is(err, service.ErrDeptNotFound) ||
+			errors.Is(err, service.ErrDeptParentDisabled) {
 			c.JSON(http.StatusOK, response.Error(err.Error()))
 			return
 		}
@@ -141,11 +135,7 @@ func (h *DeptHandler) Remove(c *gin.Context) {
 
 	err = h.deptSvc.DeleteDept(c, deptID)
 	if err != nil {
-		if errors.Is(err, service.ErrDeptHasChildren) {
-			c.JSON(http.StatusOK, response.Error(err.Error()))
-			return
-		}
-		if errors.Is(err, service.ErrDeptHasUsers) {
+		if errors.Is(err, service.ErrDeptNotFound) || errors.Is(err, service.ErrDeptHasChildren) || errors.Is(err, service.ErrDeptHasUsers) {
 			c.JSON(http.StatusOK, response.Error(err.Error()))
 			return
 		}

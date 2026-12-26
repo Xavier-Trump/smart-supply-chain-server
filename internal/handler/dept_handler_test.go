@@ -378,6 +378,9 @@ func TestDeptHandler_Edit_Success(t *testing.T) {
 func TestDeptHandler_Remove_Success(t *testing.T) {
 	deleteCalled := false
 	repo := &mockDeptRepo{
+		getByIDFn: func(deptID int64) (*model.SysDept, error) {
+			return &model.SysDept{DeptID: deptID}, nil
+		},
 		hasChildByDeptIDFn: func(deptID int64) (bool, error) {
 			return false, nil
 		},
@@ -385,6 +388,9 @@ func TestDeptHandler_Remove_Success(t *testing.T) {
 			return false, nil
 		},
 		deleteByIDFn: func(deptID int64) error {
+			if deptID != 3 {
+				t.Fatalf("删除了错误的部门 %d", deptID)
+			}
 			deleteCalled = true
 			return nil
 		},
@@ -411,8 +417,15 @@ func TestDeptHandler_Remove_Success(t *testing.T) {
 
 func TestDeptHandler_Remove_HasChildren(t *testing.T) {
 	repo := &mockDeptRepo{
+		getByIDFn: func(deptID int64) (*model.SysDept, error) {
+			return &model.SysDept{DeptID: deptID}, nil
+		},
 		hasChildByDeptIDFn: func(deptID int64) (bool, error) {
 			return true, nil
+		},
+		deleteByIDFn: func(deptID int64) error {
+			t.Fatalf("存在下级部门时不能删除部门 %d", deptID)
+			return nil
 		},
 	}
 	svc := service.NewDeptService(repo)
@@ -427,8 +440,8 @@ func TestDeptHandler_Remove_HasChildren(t *testing.T) {
 	var resp deptHandlerResp
 	json.Unmarshal(w.Body.Bytes(), &resp)
 
-	if resp.Code != response.CodeError {
-		t.Errorf("expected code %d, got %d", response.CodeError, resp.Code)
+	if resp.Code != response.CodeError || resp.Msg != service.ErrDeptHasChildren.Error() {
+		t.Errorf("期望存在下级部门的业务错误，实际 code=%d，msg=%s", resp.Code, resp.Msg)
 	}
 }
 

@@ -6,16 +6,25 @@ import (
 
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/model"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // DeptRepo 部门数据访问层
 type DeptRepo struct {
-	db *gorm.DB
+	db        *gorm.DB
+	forUpdate bool
 }
 
 // NewDeptRepo 创建部门仓库
 func NewDeptRepo(db *gorm.DB) *DeptRepo {
 	return &DeptRepo{db: db}
+}
+
+// Transaction 部门移动时，当前部门、子孙路径和上级状态一起提交
+func (r *DeptRepo) Transaction(fn func(*DeptRepo) error) error {
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		return fn(&DeptRepo{db: tx, forUpdate: true})
+	})
 }
 
 // ListAll 查询所有未删除的部门，按 parent_id + order_num 排序
@@ -38,7 +47,11 @@ func (r *DeptRepo) ListAll(filter DeptFilter) ([]model.SysDept, error) {
 // GetByID 根据主键查询部门，对标原项目 SysDeptMapper.selectDeptById
 func (r *DeptRepo) GetByID(deptID int64) (*model.SysDept, error) {
 	var dept model.SysDept
-	err := r.db.Where("dept_id = ? AND del_flag = ?", deptID, "0").First(&dept).Error
+	query := r.db.Where("dept_id = ? AND del_flag = ?", deptID, "0")
+	if r.forUpdate {
+		query = query.Clauses(clause.Locking{Strength: "UPDATE"})
+	}
+	err := query.First(&dept).Error
 	if err != nil {
 		return nil, err
 	}
@@ -54,7 +67,7 @@ func (r *DeptRepo) Insert(dept *model.SysDept) error {
 // 用 Select 指定更新列，避免 GORM 跳过零值字段
 func (r *DeptRepo) Update(dept *model.SysDept) error {
 	cols := []string{"parent_id", "dept_name", "ancestors", "order_num", "leader", "phone", "email", "status", "update_by", "update_time"}
-	return r.db.Model(&model.SysDept{}).Select(cols).Where("dept_id = ?", dept.DeptID).Updates(dept).Error
+	return r.db.Model(&model.SysDept{}).Select(cols).Where("dept_id = ? AND del_flag = '0'", dept.DeptID).Updates(dept).Error
 }
 
 // DeleteByID 逻辑删除部门，将 del_flag 置为 '2'，对标原项目 SysDeptMapper.deleteDeptById
@@ -100,7 +113,7 @@ func (r *DeptRepo) CheckDeptNameUnique(deptName string, parentID int64, excludeD
 // SelectChildrenByDeptID 根据 deptID 查所有子部门（通过 ancestors），对标原项目 selectChildrenDeptById
 func (r *DeptRepo) SelectChildrenByDeptID(deptID int64) ([]model.SysDept, error) {
 	var children []model.SysDept
-	err := r.db.Where("find_in_set(?, ancestors)", deptID).Find(&children).Error
+	err := r.db.Where("find_in_set(?, ancestors) AND del_flag = '0'", deptID).Find(&children).Error
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +124,7 @@ func (r *DeptRepo) SelectChildrenByDeptID(deptID int64) ([]model.SysDept, error)
 // 传入 map[deptID]newAncestors
 func (r *DeptRepo) UpdateDeptChildren(updates map[int64]string) error {
 	for deptID, newAncestors := range updates {
-		if err := r.db.Model(&model.SysDept{}).Where("dept_id = ?", deptID).Update("ancestors", newAncestors).Error; err != nil {
+		if err := r.db.Model(&model.SysDept{}).Where("dept_id = ? AND del_flag = '0'", deptID).Update("ancestors", newAncestors).Error; err != nil {
 			return fmt.Errorf("更新部门 %d ancestors 失败: %w", deptID, err)
 		}
 	}
@@ -123,7 +136,7 @@ func (r *DeptRepo) UpdateStatusNormal(deptIDs []int64) error {
 	if len(deptIDs) == 0 {
 		return nil
 	}
-	return r.db.Model(&model.SysDept{}).Where("dept_id IN ?", deptIDs).Update("status", "0").Error
+	return r.db.Model(&model.SysDept{}).Where("dept_id IN ? AND del_flag = '0'", deptIDs).Update("status", "0").Error
 }
 
 // DeptFilter 部门列表查询筛选条件
@@ -135,7 +148,7 @@ type DeptFilter struct {
 // SelectNormalChildrenDeptByID 根据 deptID 查所有状态正常的子部门（通过 ancestors），对标原项目 selectNormalChildrenDeptById
 func (r *DeptRepo) SelectNormalChildrenDeptByID(deptID int64) (int64, error) {
 	var count int64
-	err := r.db.Model(&model.SysDept{}).Where("find_in_set(?, ancestors) AND status = '0'", deptID).Count(&count).Error
+	err := r.db.Model(&model.SysDept{}).Where("find_in_set(?, ancestors) AND status = '0' AND del_flag = '0'", deptID).Count(&count).Error
 	if err != nil {
 		return 0, err
 	}

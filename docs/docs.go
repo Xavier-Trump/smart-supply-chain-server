@@ -398,6 +398,391 @@ const docTemplate = `{
                 }
             }
         },
+        "/flowable/form": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "按表单ID编辑动态表单模板",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "表单"
+                ],
+                "summary": "编辑表单模板",
+                "parameters": [
+                    {
+                        "description": "表单请求体",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "操作成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "新增动态表单模板，formContent 为前端拖拽设计器生成的 JSON 定义",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "表单"
+                ],
+                "summary": "新增表单模板",
+                "parameters": [
+                    {
+                        "description": "表单请求体",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "操作成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/flowable/form/addDeployForm": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "幂等挂载，同一流程重复挂载同一表单直接返回成功",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "表单"
+                ],
+                "summary": "挂载表单到流程",
+                "parameters": [
+                    {
+                        "description": "挂载请求体",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "挂载成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/flowable/form/export": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "按表单名称过滤并导出全部表单模板为 Excel 文件",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "表单"
+                ],
+                "summary": "导出表单模板",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "表单名称模糊搜索",
+                        "name": "formName",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "导出成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/flowable/form/formList": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "不分页返回全部表单模板，按表单名称模糊搜索（发起流程选择表单时使用）",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "表单"
+                ],
+                "summary": "获取全部表单列表",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "表单名称模糊搜索",
+                        "name": "formName",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "查询成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/flowable/form/list": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "按表单名称模糊搜索并分页返回表单模板列表",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "表单"
+                ],
+                "summary": "分页查询表单列表",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "表单名称模糊搜索",
+                        "name": "formName",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 1,
+                        "description": "页码，默认 1",
+                        "name": "pageNum",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 10,
+                        "description": "每页条数，默认 10",
+                        "name": "pageSize",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "查询成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.PageResult"
+                        }
+                    }
+                }
+            }
+        },
+        "/flowable/form/startFormData": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "按流程定义ID（deployId）返回其挂载的初始表单内容 JSON",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "表单"
+                ],
+                "summary": "获取发起流程时的表单数据",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "流程定义ID（deployId）",
+                        "name": "deployId",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "查询成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/flowable/form/taskFormData": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "按任务ID返回流程变量：历史字段只读（disabled=true） + 当前节点新表单字段合并",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "表单"
+                ],
+                "summary": "获取任务表单回显数据",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "任务ID",
+                        "name": "taskId",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "查询成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/flowable/form/{formIds}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "按表单ID删除表单模板，支持逗号分隔批量删除",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "表单"
+                ],
+                "summary": "删除表单模板",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "表单ID（多个用逗号分隔）",
+                        "name": "formIds",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "删除成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/flowable/form/{formId}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "按表单ID查询表单模板详情",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "表单"
+                ],
+                "summary": "查询表单详情",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "表单ID",
+                        "name": "formId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "查询成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
         "/flowable/instance/cancel": {
             "post": {
                 "security": [
@@ -1344,9 +1729,2084 @@ const docTemplate = `{
                     }
                 }
             }
+        },
+        "/logout": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "认证"
+                ],
+                "summary": "退出登录",
+                "responses": {
+                    "200": {
+                        "description": "退出成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/monitor/logininfor/clean": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "登录日志"
+                ],
+                "summary": "清空登录日志",
+                "responses": {
+                    "200": {
+                        "description": "清空成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/monitor/logininfor/export": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/octet-stream"
+                ],
+                "tags": [
+                    "登录日志"
+                ],
+                "summary": "按条件导出登录日志",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "登录地址",
+                        "name": "ipaddr",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "用户名称",
+                        "name": "userName",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "登录状态 0成功 1失败",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "开始时间",
+                        "name": "params[beginTime]",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "结束时间",
+                        "name": "params[endTime]",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "排序字段 loginTime 或 userName",
+                        "name": "orderByColumn",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "排序方向 ascending 或 descending",
+                        "name": "isAsc",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "登录日志.xlsx",
+                        "schema": {
+                            "type": "file"
+                        }
+                    }
+                }
+            }
+        },
+        "/monitor/logininfor/list": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "登录日志"
+                ],
+                "summary": "分页查询登录日志",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "登录地址",
+                        "name": "ipaddr",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "用户名称",
+                        "name": "userName",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "登录状态 0成功 1失败",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "开始时间",
+                        "name": "params[beginTime]",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "结束时间",
+                        "name": "params[endTime]",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "排序字段 loginTime 或 userName",
+                        "name": "orderByColumn",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "排序方向 ascending 或 descending",
+                        "name": "isAsc",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 1,
+                        "description": "页码",
+                        "name": "pageNum",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 10,
+                        "description": "每页条数",
+                        "name": "pageSize",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "查询成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.PageResult"
+                        }
+                    }
+                }
+            }
+        },
+        "/monitor/logininfor/unlock/{userName}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "登录日志"
+                ],
+                "summary": "解除用户登录锁定",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "用户名称",
+                        "name": "userName",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "解锁成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/monitor/logininfor/{infoIds}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "登录日志"
+                ],
+                "summary": "删除登录日志",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "访问编号，多个用逗号分隔",
+                        "name": "infoIds",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "删除成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/monitor/online/list": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "按登录地址和用户名称精确筛选，返回全部匹配的登录会话，供前端分页",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "在线用户"
+                ],
+                "summary": "查询在线用户",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "登录地址",
+                        "name": "ipaddr",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "用户名称",
+                        "name": "userName",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "查询成功",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.PageResult"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "rows": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/model.OnlineUser"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/monitor/online/{tokenId}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "只删除指定终端的登录会话，同一账号的其他终端可继续使用",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "在线用户"
+                ],
+                "summary": "强制下线",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "会话编号",
+                        "name": "tokenId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "下线成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/monitor/operlog/clean": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "操作日志"
+                ],
+                "summary": "清空操作日志",
+                "responses": {
+                    "200": {
+                        "description": "清空成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/monitor/operlog/export": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/octet-stream"
+                ],
+                "tags": [
+                    "操作日志"
+                ],
+                "summary": "按条件导出操作日志摘要",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "操作地址",
+                        "name": "operIp",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "操作人员",
+                        "name": "operName",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "系统模块",
+                        "name": "title",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "操作类型",
+                        "name": "businessType",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "操作状态 0成功 1失败",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "开始时间",
+                        "name": "params[beginTime]",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "结束时间",
+                        "name": "params[endTime]",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "排序字段 operTime、operName 或 costTime",
+                        "name": "orderByColumn",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "排序方向 ascending 或 descending",
+                        "name": "isAsc",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "操作日志.xlsx",
+                        "schema": {
+                            "type": "file"
+                        }
+                    }
+                }
+            }
+        },
+        "/monitor/operlog/list": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "操作日志"
+                ],
+                "summary": "分页查询操作日志",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "操作地址",
+                        "name": "operIp",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "操作人员",
+                        "name": "operName",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "系统模块",
+                        "name": "title",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "操作类型",
+                        "name": "businessType",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "操作状态 0成功 1失败",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "开始时间",
+                        "name": "params[beginTime]",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "结束时间",
+                        "name": "params[endTime]",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "排序字段 operTime、operName 或 costTime",
+                        "name": "orderByColumn",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "排序方向 ascending 或 descending",
+                        "name": "isAsc",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 1,
+                        "description": "页码",
+                        "name": "pageNum",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 10,
+                        "description": "每页条数",
+                        "name": "pageSize",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "查询成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.PageResult"
+                        }
+                    }
+                }
+            }
+        },
+        "/monitor/operlog/{operIds}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "操作日志"
+                ],
+                "summary": "删除操作日志",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "日志编号，多个用逗号分隔",
+                        "name": "operIds",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "删除成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/profile/avatar/{filename}": {
+            "get": {
+                "produces": [
+                    "image/png"
+                ],
+                "tags": [
+                    "个人中心"
+                ],
+                "summary": "获取头像图片",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "头像文件名",
+                        "name": "filename",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "头像图片",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "404": {
+                        "description": "头像不存在",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/system/config": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "参数配置"
+                ],
+                "summary": "修改参数配置",
+                "parameters": [
+                    {
+                        "description": "修改参数配置请求体",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.UpdateConfigBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "操作成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "参数配置"
+                ],
+                "summary": "新增参数配置",
+                "parameters": [
+                    {
+                        "description": "新增参数配置请求体",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.CreateConfigBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "操作成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/system/config/configKey/{configKey}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "参数配置"
+                ],
+                "summary": "根据参数键名查询参数值",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "完整参数键名",
+                        "name": "configKey",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "查询成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/system/config/export": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                ],
+                "tags": [
+                    "参数配置"
+                ],
+                "summary": "导出参数配置",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "参数名称",
+                        "name": "configName",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "参数键名",
+                        "name": "configKey",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "系统内置 Y是 N否",
+                        "name": "configType",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "开始日期 YYYY-MM-DD",
+                        "name": "params[beginTime]",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "结束日期 YYYY-MM-DD",
+                        "name": "params[endTime]",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "参数数据",
+                        "schema": {
+                            "type": "file"
+                        }
+                    }
+                }
+            }
+        },
+        "/system/config/list": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "参数配置"
+                ],
+                "summary": "分页查询参数配置",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "参数名称",
+                        "name": "configName",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "参数键名",
+                        "name": "configKey",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "系统内置 Y是 N否",
+                        "name": "configType",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "开始日期 YYYY-MM-DD",
+                        "name": "params[beginTime]",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "结束日期 YYYY-MM-DD",
+                        "name": "params[endTime]",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 1,
+                        "description": "页码",
+                        "name": "pageNum",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 10,
+                        "description": "每页条数",
+                        "name": "pageSize",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "查询成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.PageResult"
+                        }
+                    }
+                }
+            }
+        },
+        "/system/config/refreshCache": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "参数配置"
+                ],
+                "summary": "刷新参数缓存",
+                "responses": {
+                    "200": {
+                        "description": "刷新成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/system/config/{configIds}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "参数配置"
+                ],
+                "summary": "删除参数配置",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "参数主键（多个用逗号分隔）",
+                        "name": "configIds",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "操作成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/system/config/{configId}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "参数配置"
+                ],
+                "summary": "查询参数配置详情",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "参数主键",
+                        "name": "configId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "查询成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/system/dict/data": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "编辑字典数据，写入成功后刷新所属字典类型的缓存",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "字典"
+                ],
+                "summary": "编辑字典数据",
+                "parameters": [
+                    {
+                        "description": "字典数据请求体",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.UpdateDictDataBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "操作成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "新增字典数据，写入成功后刷新所属字典类型的缓存",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "字典"
+                ],
+                "summary": "新增字典数据",
+                "parameters": [
+                    {
+                        "description": "字典数据请求体",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.CreateDictDataBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "操作成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/system/dict/data/export": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "按筛选条件导出全部字典数据为 Excel 文件",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "字典"
+                ],
+                "summary": "导出字典数据",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "字典类型",
+                        "name": "dictType",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "字典标签模糊搜索",
+                        "name": "dictLabel",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "状态 0正常 1停用",
+                        "name": "status",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "导出成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/system/dict/data/list": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "按字典类型精确过滤、字典标签模糊搜索并分页返回字典数据",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "字典"
+                ],
+                "summary": "分页查询字典数据列表",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "字典类型",
+                        "name": "dictType",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "字典标签模糊搜索",
+                        "name": "dictLabel",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "状态 0正常 1停用",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 1,
+                        "description": "页码，默认 1",
+                        "name": "pageNum",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 10,
+                        "description": "每页条数，默认 10",
+                        "name": "pageSize",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "查询成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.PageResult"
+                        }
+                    }
+                }
+            }
+        },
+        "/system/dict/data/type/{dictType}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "返回指定类型下所有启用的字典数据，按 dict_sort 升序；优先命中 Redis 缓存",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "字典"
+                ],
+                "summary": "按字典类型查询字典数据",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "字典类型",
+                        "name": "dictType",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "查询成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/system/dict/data/{dictCodes}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "按字典编码删除字典数据，支持逗号分隔批量删除；删除后刷新所属类型缓存",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "字典"
+                ],
+                "summary": "删除字典数据",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "字典编码（多个用逗号分隔）",
+                        "name": "dictCodes",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "删除成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/system/dict/data/{dictCode}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "按字典编码查询字典数据详情",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "字典"
+                ],
+                "summary": "查询字典数据详情",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "字典编码",
+                        "name": "dictCode",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "查询成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/system/dict/type": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "编辑字典类型，修改字典类型时会同步迁移该类型下的字典数据",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "字典"
+                ],
+                "summary": "编辑字典类型",
+                "parameters": [
+                    {
+                        "description": "字典类型请求体",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.UpdateDictTypeBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "操作成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "新增字典类型，字典类型字段不可重复",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "字典"
+                ],
+                "summary": "新增字典类型",
+                "parameters": [
+                    {
+                        "description": "字典类型请求体",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.CreateDictTypeBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "操作成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/system/dict/type/export": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "按筛选条件导出全部字典类型为 Excel 文件",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "字典"
+                ],
+                "summary": "导出字典类型",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "字典名称模糊搜索",
+                        "name": "dictName",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "字典类型模糊搜索",
+                        "name": "dictType",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "状态 0正常 1停用",
+                        "name": "status",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "导出成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/system/dict/type/list": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "按字典名称、字典类型模糊搜索，按状态精确过滤并分页返回",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "字典"
+                ],
+                "summary": "分页查询字典类型列表",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "字典名称模糊搜索",
+                        "name": "dictName",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "字典类型模糊搜索",
+                        "name": "dictType",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "状态 0正常 1停用",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 1,
+                        "description": "页码，默认 1",
+                        "name": "pageNum",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 10,
+                        "description": "每页条数，默认 10",
+                        "name": "pageSize",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "查询成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.PageResult"
+                        }
+                    }
+                }
+            }
+        },
+        "/system/dict/type/optionselect": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "不分页返回全部字典类型，供字典数据页面选择所属类型",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "字典"
+                ],
+                "summary": "获取字典类型下拉列表",
+                "responses": {
+                    "200": {
+                        "description": "查询成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/system/dict/type/refreshCache": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "清空所有字典缓存键并按数据库中的启用数据重新预热",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "字典"
+                ],
+                "summary": "刷新字典缓存",
+                "responses": {
+                    "200": {
+                        "description": "刷新成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/system/dict/type/{dictIds}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "按字典主键删除字典类型，支持逗号分隔批量删除；已分配字典数据的类型不允许删除",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "字典"
+                ],
+                "summary": "删除字典类型",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "字典主键（多个用逗号分隔）",
+                        "name": "dictIds",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "删除成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/system/dict/type/{dictId}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "按字典主键查询字典类型详情",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "字典"
+                ],
+                "summary": "查询字典类型详情",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "字典主键",
+                        "name": "dictId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "查询成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/system/notice": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "通知公告"
+                ],
+                "summary": "修改通知公告",
+                "parameters": [
+                    {
+                        "description": "公告表单",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.UpdateNoticeBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "操作成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "通知公告"
+                ],
+                "summary": "新增通知公告",
+                "parameters": [
+                    {
+                        "description": "公告表单",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.CreateNoticeBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "操作成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/system/notice/list": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "通知公告"
+                ],
+                "summary": "分页查询通知公告摘要",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "公告标题模糊搜索",
+                        "name": "noticeTitle",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "创建者模糊搜索",
+                        "name": "createBy",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "公告类型 1通知 2公告",
+                        "name": "noticeType",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 1,
+                        "description": "页码",
+                        "name": "pageNum",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 10,
+                        "description": "每页条数",
+                        "name": "pageSize",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "查询成功",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.PageResult"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "rows": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/model.SysNotice"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/system/notice/{noticeIds}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "通知公告"
+                ],
+                "summary": "删除通知公告",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "公告编号，多个用逗号分隔",
+                        "name": "noticeIds",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "操作成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/system/notice/{noticeId}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "通知公告"
+                ],
+                "summary": "查询通知公告详情",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "公告编号",
+                        "name": "noticeId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "查询成功",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.SysNotice"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/system/user/profile": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "个人中心"
+                ],
+                "summary": "查询个人信息",
+                "responses": {
+                    "200": {
+                        "description": "查询成功",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.ProfileDetail"
+                                        },
+                                        "postGroup": {
+                                            "type": "string"
+                                        },
+                                        "roleGroup": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "个人中心"
+                ],
+                "summary": "修改个人资料",
+                "parameters": [
+                    {
+                        "description": "个人资料",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.ProfileBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "修改成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/system/user/profile/avatar": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "个人中心"
+                ],
+                "summary": "上传本人头像",
+                "parameters": [
+                    {
+                        "type": "file",
+                        "description": "JPG 或 PNG，最大 5 MB，宽高不超过 2048 像素",
+                        "name": "avatarfile",
+                        "in": "formData",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "上传成功",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "imgUrl": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/system/user/profile/updatePwd": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "个人中心"
+                ],
+                "summary": "修改本人密码",
+                "parameters": [
+                    {
+                        "description": "旧密码和新密码",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.ProfilePasswordBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "修改成功",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
         }
     },
     "definitions": {
+        "model.CreateConfigBody": {
+            "type": "object",
+            "required": [
+                "configKey",
+                "configName",
+                "configValue"
+            ],
+            "properties": {
+                "configKey": {
+                    "description": "参数键名",
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "configName": {
+                    "description": "参数名称",
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "configType": {
+                    "description": "系统内置 Y是 N否",
+                    "type": "string",
+                    "enum": [
+                        "Y",
+                        "N"
+                    ]
+                },
+                "configValue": {
+                    "description": "参数键值",
+                    "type": "string",
+                    "maxLength": 500
+                },
+                "remark": {
+                    "description": "备注",
+                    "type": "string",
+                    "maxLength": 500
+                }
+            }
+        },
+        "model.CreateDictDataBody": {
+            "type": "object",
+            "required": [
+                "dictLabel",
+                "dictType",
+                "dictValue"
+            ],
+            "properties": {
+                "cssClass": {
+                    "description": "样式属性",
+                    "type": "string"
+                },
+                "dictLabel": {
+                    "description": "字典标签",
+                    "type": "string"
+                },
+                "dictSort": {
+                    "description": "字典排序",
+                    "type": "integer"
+                },
+                "dictType": {
+                    "description": "字典类型",
+                    "type": "string"
+                },
+                "dictValue": {
+                    "description": "字典键值",
+                    "type": "string"
+                },
+                "isDefault": {
+                    "description": "是否默认 Y是 N否",
+                    "type": "string"
+                },
+                "listClass": {
+                    "description": "表格回显样式",
+                    "type": "string"
+                },
+                "remark": {
+                    "description": "备注",
+                    "type": "string"
+                },
+                "status": {
+                    "description": "状态 0正常 1停用",
+                    "type": "string"
+                }
+            }
+        },
+        "model.CreateDictTypeBody": {
+            "type": "object",
+            "required": [
+                "dictName",
+                "dictType"
+            ],
+            "properties": {
+                "dictName": {
+                    "description": "字典名称",
+                    "type": "string"
+                },
+                "dictType": {
+                    "description": "字典类型",
+                    "type": "string"
+                },
+                "remark": {
+                    "description": "备注",
+                    "type": "string"
+                },
+                "status": {
+                    "description": "状态 0正常 1停用",
+                    "type": "string"
+                }
+            }
+        },
+        "model.CreateNoticeBody": {
+            "type": "object",
+            "required": [
+                "noticeTitle",
+                "noticeType"
+            ],
+            "properties": {
+                "noticeContent": {
+                    "description": "编辑时省略表示保留，空串表示清空",
+                    "type": "string"
+                },
+                "noticeTitle": {
+                    "type": "string"
+                },
+                "noticeType": {
+                    "description": "1通知 2公告",
+                    "type": "string"
+                },
+                "status": {
+                    "description": "0正常 1关闭",
+                    "type": "string"
+                }
+            }
+        },
         "model.LoginBody": {
             "type": "object",
             "required": [
@@ -1366,6 +3826,328 @@ const docTemplate = `{
                 },
                 "uuid": {
                     "description": "验证码标识",
+                    "type": "string"
+                }
+            }
+        },
+        "model.OnlineUser": {
+            "type": "object",
+            "properties": {
+                "browser": {
+                    "description": "浏览器",
+                    "type": "string"
+                },
+                "deptName": {
+                    "description": "部门名称",
+                    "type": "string"
+                },
+                "ipaddr": {
+                    "description": "登录地址",
+                    "type": "string"
+                },
+                "loginLocation": {
+                    "description": "登录地点",
+                    "type": "string"
+                },
+                "loginTime": {
+                    "description": "登录时间 Unix 毫秒",
+                    "type": "integer"
+                },
+                "os": {
+                    "description": "操作系统",
+                    "type": "string"
+                },
+                "tokenId": {
+                    "description": "Redis 会话 UUID",
+                    "type": "string"
+                },
+                "userName": {
+                    "description": "登录名称",
+                    "type": "string"
+                }
+            }
+        },
+        "model.ProfileBody": {
+            "type": "object",
+            "required": [
+                "email",
+                "nickName",
+                "phonenumber"
+            ],
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "maxLength": 50
+                },
+                "nickName": {
+                    "type": "string",
+                    "maxLength": 30
+                },
+                "phonenumber": {
+                    "type": "string"
+                },
+                "sex": {
+                    "type": "string",
+                    "enum": [
+                        "0",
+                        "1",
+                        "2"
+                    ]
+                }
+            }
+        },
+        "model.ProfileDept": {
+            "type": "object",
+            "properties": {
+                "deptName": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.ProfileDetail": {
+            "type": "object",
+            "required": [
+                "email",
+                "nickName",
+                "phonenumber"
+            ],
+            "properties": {
+                "avatar": {
+                    "type": "string"
+                },
+                "createTime": {
+                    "type": "string"
+                },
+                "dept": {
+                    "$ref": "#/definitions/model.ProfileDept"
+                },
+                "email": {
+                    "type": "string",
+                    "maxLength": 50
+                },
+                "nickName": {
+                    "type": "string",
+                    "maxLength": 30
+                },
+                "phonenumber": {
+                    "type": "string"
+                },
+                "sex": {
+                    "type": "string",
+                    "enum": [
+                        "0",
+                        "1",
+                        "2"
+                    ]
+                },
+                "userId": {
+                    "type": "integer"
+                },
+                "userName": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.ProfilePasswordBody": {
+            "type": "object",
+            "required": [
+                "newPassword",
+                "oldPassword"
+            ],
+            "properties": {
+                "newPassword": {
+                    "type": "string",
+                    "maxLength": 20,
+                    "minLength": 6
+                },
+                "oldPassword": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.SysNotice": {
+            "type": "object",
+            "properties": {
+                "createBy": {
+                    "type": "string"
+                },
+                "createTime": {
+                    "type": "string"
+                },
+                "noticeContent": {
+                    "type": "string"
+                },
+                "noticeId": {
+                    "type": "integer"
+                },
+                "noticeTitle": {
+                    "type": "string"
+                },
+                "noticeType": {
+                    "type": "string"
+                },
+                "remark": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "updateBy": {
+                    "type": "string"
+                },
+                "updateTime": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.UpdateConfigBody": {
+            "type": "object",
+            "required": [
+                "configId",
+                "configKey",
+                "configName",
+                "configValue"
+            ],
+            "properties": {
+                "configId": {
+                    "description": "参数主键",
+                    "type": "integer"
+                },
+                "configKey": {
+                    "description": "参数键名",
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "configName": {
+                    "description": "参数名称",
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "configType": {
+                    "description": "系统内置 Y是 N否",
+                    "type": "string",
+                    "enum": [
+                        "Y",
+                        "N"
+                    ]
+                },
+                "configValue": {
+                    "description": "参数键值",
+                    "type": "string",
+                    "maxLength": 500
+                },
+                "remark": {
+                    "description": "备注",
+                    "type": "string",
+                    "maxLength": 500
+                }
+            }
+        },
+        "model.UpdateDictDataBody": {
+            "type": "object",
+            "required": [
+                "dictCode",
+                "dictLabel",
+                "dictType",
+                "dictValue"
+            ],
+            "properties": {
+                "cssClass": {
+                    "description": "样式属性",
+                    "type": "string"
+                },
+                "dictCode": {
+                    "description": "字典编码",
+                    "type": "integer"
+                },
+                "dictLabel": {
+                    "description": "字典标签",
+                    "type": "string"
+                },
+                "dictSort": {
+                    "description": "字典排序",
+                    "type": "integer"
+                },
+                "dictType": {
+                    "description": "字典类型",
+                    "type": "string"
+                },
+                "dictValue": {
+                    "description": "字典键值",
+                    "type": "string"
+                },
+                "isDefault": {
+                    "description": "是否默认 Y是 N否",
+                    "type": "string"
+                },
+                "listClass": {
+                    "description": "表格回显样式",
+                    "type": "string"
+                },
+                "remark": {
+                    "description": "备注",
+                    "type": "string"
+                },
+                "status": {
+                    "description": "状态",
+                    "type": "string"
+                }
+            }
+        },
+        "model.UpdateDictTypeBody": {
+            "type": "object",
+            "required": [
+                "dictId",
+                "dictName",
+                "dictType"
+            ],
+            "properties": {
+                "dictId": {
+                    "description": "字典主键",
+                    "type": "integer"
+                },
+                "dictName": {
+                    "description": "字典名称",
+                    "type": "string"
+                },
+                "dictType": {
+                    "description": "字典类型",
+                    "type": "string"
+                },
+                "remark": {
+                    "description": "备注",
+                    "type": "string"
+                },
+                "status": {
+                    "description": "状态",
+                    "type": "string"
+                }
+            }
+        },
+        "model.UpdateNoticeBody": {
+            "type": "object",
+            "required": [
+                "noticeId",
+                "noticeTitle",
+                "noticeType"
+            ],
+            "properties": {
+                "noticeContent": {
+                    "description": "编辑时省略表示保留，空串表示清空",
+                    "type": "string"
+                },
+                "noticeId": {
+                    "type": "integer"
+                },
+                "noticeTitle": {
+                    "type": "string"
+                },
+                "noticeType": {
+                    "description": "1通知 2公告",
+                    "type": "string"
+                },
+                "status": {
+                    "description": "0正常 1关闭",
                     "type": "string"
                 }
             }
@@ -1414,7 +4196,7 @@ var SwaggerInfo = &swag.Spec{
 	BasePath:         "/",
 	Schemes:          []string{"http"},
 	Title:            "智慧供应链管理系统 API",
-	Description:      "智慧供应链管理系统后端接口文档（Go + Gin 重写版）\n工作流引擎 API 对标原项目 Flowable 流程定义/实例/任务三组接口\n所有需认证接口须在请求头携带 Authorization: Bearer {token}（除登录、验证码、健康检查、Swagger 文档外）",
+	Description:      "智慧供应链管理系统后端接口文档（Go + Gin 重写版）\n工作流引擎 API 对标原项目 Flowable 流程定义/实例/任务三组接口\n所有需认证接口须在请求头携带 Authorization: Bearer {token}（除登录、验证码、健康检查、头像读取、Swagger 文档外）",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,
 	LeftDelim:        "{{",

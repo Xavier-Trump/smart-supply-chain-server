@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { getProfile, getRouters, login } from '../api/auth'
+import { getProfile, getRouters, login, logout } from '../api/auth'
 import { addMenuRoutes, resetMenuRoutes, router } from '../router'
 import type { LoginForm, MenuItem, ProfileData } from '../types/api'
 
@@ -30,18 +30,26 @@ export const useUserStore = defineStore('user', {
         return
       }
       const [profileResponse, menuResponse] = await Promise.all([getProfile(), getRouters()])
-      this.profile = profileResponse.data
-      this.menus = menuResponse.data
+      // 未分配角色或菜单的账号也可以访问工作台和个人中心
+      const profile = profileResponse.data
+      this.profile = { ...profile, roles: profile.roles ?? [], permissions: profile.permissions ?? [] }
+      this.menus = menuResponse.data ?? []
       addMenuRoutes(this.menus)
       this.initialized = true
     },
-    logout() {
+    async logout() {
+      // 请求失败由拦截器提示，服务不可用时仍要清理本地登录状态
+      const token = localStorage.getItem('token')
+      if (token) await logout().catch(() => undefined)
+      // 退出期间其他标签页可能重新登录，避免误删新会话
+      const currentToken = localStorage.getItem('token')
+      if (currentToken && currentToken !== token) return
       localStorage.removeItem('token')
       resetMenuRoutes()
       this.profile = null
       this.menus = []
       this.initialized = false
-      router.replace('/login')
+      await router.replace('/login')
     },
   },
 })

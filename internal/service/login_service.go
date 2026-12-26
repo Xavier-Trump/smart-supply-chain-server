@@ -13,6 +13,21 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
+type loginClientKey struct{}
+
+// loginClient 本次登录的终端信息，供在线用户列表回显
+type loginClient struct {
+	browser  string
+	os       string
+	location string
+}
+
+// WithLoginClient 复用登录日志解析出的终端信息，避免重复解析请求头
+func WithLoginClient(ctx context.Context, browser, os, location string) context.Context {
+	client := loginClient{browser: browser, os: os, location: location}
+	return context.WithValue(ctx, loginClientKey{}, client)
+}
+
 // LoginService 登录业务逻辑
 type LoginService struct {
 	userRepo    UserRepoInterface
@@ -96,12 +111,16 @@ func (s *LoginService) Login(ctx context.Context, body *model.LoginBody, ipaddr 
 	}
 
 	// 5. 构建 LoginUser，注入真实的角色和权限，对标原项目 SysPermissionService
+	client, _ := ctx.Value(loginClientKey{}).(loginClient)
 	loginUser := &model.LoginUser{
-		UserID:   user.UserID,
-		UserName: user.UserName,
-		NickName: user.NickName,
-		DeptID:   user.DeptID,
-		IPAddr:   ipaddr,
+		UserID:        user.UserID,
+		UserName:      user.UserName,
+		NickName:      user.NickName,
+		DeptID:        user.DeptID,
+		IPAddr:        ipaddr,
+		LoginLocation: client.location,
+		Browser:       client.browser,
+		OS:            client.os,
 	}
 	if user.IsAdmin() {
 		loginUser.Roles = []string{"admin"}

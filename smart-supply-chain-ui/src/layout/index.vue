@@ -1,16 +1,24 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { Fold, Expand, HomeFilled, SwitchButton } from '@element-plus/icons-vue'
+import { computed, onErrorCaptured, ref } from 'vue'
+import { Fold, Expand, HomeFilled, SwitchButton, User } from '@element-plus/icons-vue'
 import { useRoute, useRouter } from 'vue-router'
+import { avatarUrl } from '../api/profile'
 import SidebarMenu from '../components/SidebarMenu.vue'
 import { useUserStore } from '../stores/user'
+import { BusinessError } from '../utils/request'
 
 const isCollapsed = ref(false)
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
-const activePath = computed(() => route.path)
+const avatar = computed(() => avatarUrl(userStore.profile?.user.avatar))
+const activePath = computed(() => route.name === 'DictData' ? '/system/dict' : route.path)
 const pageTitle = computed(() => String(route.meta.title || '工作台'))
+
+// 请求拦截器已显示业务错误，保留页面状态供用户修正后重试
+onErrorCaptured((error) => {
+  if (error instanceof BusinessError) return false
+})
 
 function navigate(path: string) {
   router.push(path)
@@ -38,11 +46,12 @@ function navigate(path: string) {
         <div class="page-heading">{{ pageTitle }}</div>
         <el-dropdown trigger="click">
           <button class="profile-trigger">
-            <span class="avatar">{{ userStore.displayName.slice(0, 1) }}</span>
+            <el-avatar class="avatar" :size="30" :src="avatar">{{ userStore.displayName.slice(0, 1) }}</el-avatar>
             <span>{{ userStore.displayName }}</span>
           </button>
           <template #dropdown>
             <el-dropdown-menu>
+              <el-dropdown-item :icon="User" @click="navigate('/user/profile')">个人中心</el-dropdown-item>
               <el-dropdown-item :icon="SwitchButton" @click="userStore.logout">退出登录</el-dropdown-item>
             </el-dropdown-menu>
           </template>
@@ -66,7 +75,7 @@ function navigate(path: string) {
 .collapse-button { font-size: 20px; color: #284a49; }
 .page-heading { flex: 1; color: #1f3534; font-size: 16px; font-weight: 650; }
 .profile-trigger { display: flex; align-items: center; gap: 8px; border: 0; background: transparent; color: #415756; cursor: pointer; font: inherit; }
-.avatar { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: #f3c78b; color: #563510; font-weight: 700; }
+.avatar { background: #f3c78b; color: #563510; font-weight: 700; }
 .content { padding: 20px 24px 32px; }
 @media (max-width: 720px) { .sidebar { width: 64px !important; } .brand-name { display: none; } .content { padding: 14px; } }
 </style>

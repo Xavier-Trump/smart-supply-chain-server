@@ -9,17 +9,20 @@ type RoleInfo struct {
 
 // LoginUser 登录用户信息，存储在 Redis 中作为会话
 type LoginUser struct {
-	Token       string     `json:"token"`       // UUID 会话标识
-	UserID      int64      `json:"userId"`
-	UserName    string     `json:"userName"`
-	NickName    string     `json:"nickName"`
-	DeptID      *int64     `json:"deptId"`
-	Roles       []string   `json:"roles"`       // 角色 key 列表（admin 用户为 ["admin"]）
-	Permissions []string   `json:"permissions"` // 权限字符串列表（admin 用户为 ["*:*:*"]）
-	RoleInfos   []RoleInfo `json:"roleInfos"`   // 角色数据权限信息（用于 data_scope 过滤）
-	LoginTime   int64      `json:"loginTime"`   // 登录时间 Unix 毫秒
-	ExpireTime  int64      `json:"expireTime"`  // 过期时间 Unix 毫秒
-	IPAddr      string     `json:"ipaddr"`
+	Token         string     `json:"token"` // UUID 会话标识
+	UserID        int64      `json:"userId"`
+	UserName      string     `json:"userName"`
+	NickName      string     `json:"nickName"`
+	DeptID        *int64     `json:"deptId"`
+	Roles         []string   `json:"roles"`       // 角色 key 列表（admin 用户为 ["admin"]）
+	Permissions   []string   `json:"permissions"` // 权限字符串列表（admin 用户为 ["*:*:*"]）
+	RoleInfos     []RoleInfo `json:"roleInfos"`   // 角色数据权限信息（用于 data_scope 过滤）
+	LoginTime     int64      `json:"loginTime"`   // 登录时间 Unix 毫秒
+	ExpireTime    int64      `json:"expireTime"`  // 过期时间 Unix 毫秒
+	IPAddr        string     `json:"ipaddr"`
+	LoginLocation string     `json:"loginLocation,omitempty"` // 登录地点
+	Browser       string     `json:"browser,omitempty"`       // 浏览器
+	OS            string     `json:"os,omitempty"`            // 操作系统
 }
 
 // IsAdmin 判断是否为超级管理员

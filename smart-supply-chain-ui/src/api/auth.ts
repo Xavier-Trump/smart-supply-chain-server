@@ -9,6 +9,11 @@ export function login(data: LoginForm) {
   return apiRequest<LoginResponse>({ method: 'post', url: '/login', data, skipAuth: true })
 }
 
+/** 注销当前终端的登录会话 */
+export function logout() {
+  return apiRequest<ApiResponse<null>>({ method: 'post', url: '/logout' })
+}
+
 export function getProfile() {
   return apiRequest<ApiResponse<ProfileData>>({ method: 'get', url: '/getInfo' })
 }

@@ -12,7 +12,7 @@ package main
 // @version 1.0
 // @description 智慧供应链管理系统后端接口文档（Go + Gin 重写版）
 // @description 工作流引擎 API 对标原项目 Flowable 流程定义/实例/任务三组接口
-// @description 所有需认证接口须在请求头携带 Authorization: Bearer {token}（除登录、验证码、健康检查、Swagger 文档外）
+// @description 所有需认证接口须在请求头携带 Authorization: Bearer {token}（除登录、验证码、健康检查、头像读取、Swagger 文档外）
 // @host localhost:8080
 // @BasePath /
 // @schemes http
@@ -68,6 +68,13 @@ func main() {
 		// 动态表单表（第三阶段 Day 11.1）
 		&model.Form{},
 		&model.DeployForm{},
+		// 系统管理和监控表（第四阶段 Day 13）
+		&model.SysDictType{},
+		&model.SysDictData{},
+		&model.SysConfig{},
+		&model.SysNotice{},
+		&model.SysLogininfor{},
+		&model.SysOperLog{},
 	); err != nil {
 		log.Fatalf("数据库迁移失败: %v", err)
 	}
@@ -101,7 +108,8 @@ func main() {
 	postHandler := handler.NewPostHandler(postSvc)
 	tokenSvc := service.NewTokenService(redis.Client)
 	loginSvc := service.NewLoginService(userRepo, tokenSvc, redis.Client, roleRepo, menuRepo)
-	loginHandler := handler.NewLoginHandler(loginSvc)
+	logRepo := repository.NewLogRepo(database.DB)
+	loginHandler := handler.NewLoginHandler(loginSvc, logRepo)
 	// 工作流引擎服务（第二阶段 Day 5-6）
 	wfDefRepo := repository.NewWfDefinitionRepo(database.DB)
 	wfDefSvc := service.NewWfDefinitionService(wfDefRepo)
@@ -123,12 +131,42 @@ func main() {
 	// 表单挂载服务（第三阶段 Day 11.3）
 	deployFormSvc := service.NewDeployFormService(deployFormRepo, formRepo, wfDefRepo)
 	deployFormHandler := handler.NewDeployFormHandler(deployFormSvc)
+	// 数据字典服务（第四阶段 Day 13.3）
+	dictTypeRepo := repository.NewDictTypeRepo(database.DB)
+	dictDataRepo := repository.NewDictDataRepo(database.DB)
+	dictSvc := service.NewDictService(dictTypeRepo, dictDataRepo, redis.Client)
+	dictTypeHandler := handler.NewDictTypeHandler(dictSvc)
+	dictDataHandler := handler.NewDictDataHandler(dictSvc)
+	// 参数设置、通知公告（第四阶段 Day 13.4）
+	configRepo := repository.NewConfigRepo(database.DB)
+	configSvc := service.NewConfigService(configRepo, redis.Client)
+	configHandler := handler.NewConfigHandler(configSvc)
+	noticeRepo := repository.NewNoticeRepo(database.DB)
+	noticeSvc := service.NewNoticeService(noticeRepo)
+	noticeHandler := handler.NewNoticeHandler(noticeSvc)
+	// 登录日志、操作日志和在线会话（第四阶段 Day 13.5–13.6）
+	logSvc := service.NewLogService(logRepo, redis.Client)
+	logHandler := handler.NewLogHandler(logSvc)
+	onlineSvc := service.NewOnlineService(redis.Client, deptRepo)
+	onlineHandler := handler.NewOnlineHandler(onlineSvc)
+	// 个人中心（第四阶段 Day 13.7）
+	profileRepo := repository.NewProfileRepo(database.DB)
+	profileSvc := service.NewProfileService(profileRepo)
+	userProfileHandler := handler.NewUserProfileHandler(profileSvc)
 
 	// 初始化认证中间件
 	authMiddleware := middleware.NewAuthMiddleware(tokenSvc)
 
 	// 注册路由
-	r := gin.Default()
+	r := gin.New()
+	// 访问日志只记录路由模板，避免写入查询参数和在线会话标识
+	r.Use(func(c *gin.Context) {
+		c.Next()
+		log.Printf("[HTTP] %s %s %d", c.Request.Method, c.FullPath(), c.Writer.Status())
+	}, gin.Recovery())
+	if err := r.SetTrustedProxies([]string{"127.0.0.1", "::1"}); err != nil {
+		log.Fatalf("设置可信代理失败: %v", err)
+	}
 
 	// 公开路由（无需认证）
 	r.GET("/health", func(c *gin.Context) {
@@ -136,6 +174,7 @@ func main() {
 	})
 	r.GET("/captchaImage", captchaHandler.CaptchaImage)
 	r.POST("/login", loginHandler.Login)
+	r.GET("/profile/avatar/:filename", userProfileHandler.AvatarFile)
 
 	// Swagger UI 文档（公开访问，无需认证）
 	// 文档数据源：/swagger/doc.json（由 swag init 生成，供前端与调试工具直接拉取）
@@ -143,9 +182,15 @@ func main() {
 
 	// 需认证路由组
 	auth := r.Group("")
-	auth.Use(authMiddleware.RequireAuth)
+	auth.Use(authMiddleware.RequireAuth, middleware.OperationLog(logRepo))
+	auth.POST("/logout", onlineHandler.Logout)
 	auth.GET("/getInfo", profileHandler.GetInfo)
 	auth.GET("/getRouters", profileHandler.GetRouters)
+	// 个人中心只操作当前登录用户，固定路径先于 /system/user/:userId 注册
+	auth.GET("/system/user/profile", userProfileHandler.GetProfile)
+	auth.PUT("/system/user/profile", userProfileHandler.UpdateProfile)
+	auth.PUT("/system/user/profile/updatePwd", userProfileHandler.UpdatePwd)
+	auth.POST("/system/user/profile/avatar", userProfileHandler.Avatar)
 	auth.GET("/system/user/list", middleware.RequirePermission("system:user:list"), userHandler.List)
 	auth.POST("/system/user", middleware.RequirePermission("system:user:add"), userHandler.Add)
 	auth.PUT("/system/user", middleware.RequirePermission("system:user:edit"), userHandler.Edit)
@@ -193,6 +238,54 @@ func main() {
 	auth.PUT("/system/post", middleware.RequirePermission("system:post:edit"), postHandler.Edit)
 	auth.DELETE("/system/post/:postIds", middleware.RequirePermission("system:post:remove"), postHandler.Remove)
 	auth.POST("/system/post/export", middleware.RequirePermission("system:post:export"), postHandler.Export)
+
+	// 数据字典路由（第四阶段 Day 13.3）
+	// 注意：固定路径必须在 :dictId / :dictIds / :dictCode / :dictCodes 通配路由之前注册（Gin 路由规则）
+	// /system/dict/data/type/:dictType 必须在 /system/dict/data/:dictCode 之前注册
+	auth.GET("/system/dict/type/list", middleware.RequirePermission("system:dict:list"), dictTypeHandler.List)
+	auth.POST("/system/dict/type/export", middleware.RequirePermission("system:dict:export"), dictTypeHandler.Export)
+	auth.GET("/system/dict/type/optionselect", dictTypeHandler.OptionSelect)
+	auth.DELETE("/system/dict/type/refreshCache", middleware.RequirePermission("system:dict:remove"), dictTypeHandler.RefreshCache)
+	auth.GET("/system/dict/type/:dictId", middleware.RequirePermission("system:dict:query"), dictTypeHandler.GetInfo)
+	auth.POST("/system/dict/type", middleware.RequirePermission("system:dict:add"), dictTypeHandler.Add)
+	auth.PUT("/system/dict/type", middleware.RequirePermission("system:dict:edit"), dictTypeHandler.Edit)
+	auth.DELETE("/system/dict/type/:dictIds", middleware.RequirePermission("system:dict:remove"), dictTypeHandler.Remove)
+	auth.GET("/system/dict/data/list", middleware.RequirePermission("system:dict:list"), dictDataHandler.List)
+	auth.POST("/system/dict/data/export", middleware.RequirePermission("system:dict:export"), dictDataHandler.Export)
+	// 该接口仅登录即可访问，供前端字典标签回显使用，不加权限中间件
+	auth.GET("/system/dict/data/type/:dictType", dictDataHandler.GetDataByType)
+	auth.GET("/system/dict/data/:dictCode", middleware.RequirePermission("system:dict:query"), dictDataHandler.GetInfo)
+	auth.POST("/system/dict/data", middleware.RequirePermission("system:dict:add"), dictDataHandler.Add)
+	auth.PUT("/system/dict/data", middleware.RequirePermission("system:dict:edit"), dictDataHandler.Edit)
+	auth.DELETE("/system/dict/data/:dictCodes", middleware.RequirePermission("system:dict:remove"), dictDataHandler.Remove)
+
+	// 参数设置和通知公告（第四阶段 Day 13.4）
+	auth.GET("/system/config/list", middleware.RequirePermission("system:config:list"), configHandler.List)
+	auth.POST("/system/config/export", middleware.RequirePermission("system:config:export"), configHandler.Export)
+	auth.GET("/system/config/configKey/:configKey", middleware.RequirePermission("system:config:query"), configHandler.ConfigKey)
+	auth.DELETE("/system/config/refreshCache", middleware.RequirePermission("system:config:remove"), configHandler.RefreshCache)
+	auth.GET("/system/config/:configId", middleware.RequirePermission("system:config:query"), configHandler.GetInfo)
+	auth.POST("/system/config", middleware.RequirePermission("system:config:add"), configHandler.Add)
+	auth.PUT("/system/config", middleware.RequirePermission("system:config:edit"), configHandler.Edit)
+	auth.DELETE("/system/config/:configIds", middleware.RequirePermission("system:config:remove"), configHandler.Remove)
+	auth.GET("/system/notice/list", middleware.RequirePermission("system:notice:list"), noticeHandler.List)
+	auth.GET("/system/notice/:noticeId", middleware.RequirePermission("system:notice:query"), noticeHandler.GetInfo)
+	auth.POST("/system/notice", middleware.RequirePermission("system:notice:add"), noticeHandler.Add)
+	auth.PUT("/system/notice", middleware.RequirePermission("system:notice:edit"), noticeHandler.Edit)
+	auth.DELETE("/system/notice/:noticeIds", middleware.RequirePermission("system:notice:remove"), noticeHandler.Remove)
+
+	// 日志查询、清理与在线会话管理（第四阶段 Day 13.5–13.6）
+	auth.GET("/monitor/logininfor/list", middleware.RequirePermission("monitor:logininfor:list"), logHandler.LoginList)
+	auth.POST("/monitor/logininfor/export", middleware.RequirePermission("monitor:logininfor:export"), logHandler.LoginExport)
+	auth.GET("/monitor/logininfor/unlock/:userName", middleware.RequirePermission("monitor:logininfor:unlock"), logHandler.Unlock)
+	auth.DELETE("/monitor/logininfor/clean", middleware.RequirePermission("monitor:logininfor:remove"), logHandler.LoginClean)
+	auth.DELETE("/monitor/logininfor/:infoIds", middleware.RequirePermission("monitor:logininfor:remove"), logHandler.LoginRemove)
+	auth.GET("/monitor/operlog/list", middleware.RequirePermission("monitor:operlog:list"), logHandler.OperList)
+	auth.POST("/monitor/operlog/export", middleware.RequirePermission("monitor:operlog:export"), logHandler.OperExport)
+	auth.DELETE("/monitor/operlog/clean", middleware.RequirePermission("monitor:operlog:remove"), logHandler.OperClean)
+	auth.DELETE("/monitor/operlog/:operIds", middleware.RequirePermission("monitor:operlog:remove"), logHandler.OperRemove)
+	auth.GET("/monitor/online/list", middleware.RequirePermission("monitor:online:list"), onlineHandler.List)
+	auth.DELETE("/monitor/online/:tokenId", middleware.RequirePermission("monitor:online:forceLogout"), onlineHandler.ForceLogout)
 
 	// 工作流引擎路由（第二阶段 Day 5-6）
 	// 流程定义管理 —— 固定路径必须在 :id 通配路由之前注册

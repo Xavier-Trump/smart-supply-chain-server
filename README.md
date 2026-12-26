@@ -19,6 +19,14 @@
 - **角色管理**：菜单授权、部门数据范围控制、已分配/未分配用户维护。
 - **菜单管理**：目录 / 菜单 / 按钮三级权限，登录后按角色动态生成前端路由。
 - **岗位管理**：字典式岗位维护。
+- **数据字典与参数设置**：维护字典类型、键值和系统参数，支持导出与刷新缓存。
+- **通知公告**：按标题、类型和创建者筛选，支持编辑、预览与批量删除。
+- **个人中心**：修改个人资料和密码，裁剪并上传头像。服务端将头像保存在运行目录下的 `uploads/avatar/`。
+
+### 系统监控
+
+- **登录与操作日志**：查询、筛选、导出和清理记录，支持解锁账号。操作审计记录路由模板和业务结果摘要。
+- **在线用户**：按用户名或登录地址筛选，按会话强制下线。
 
 ### 自研 BPMN 工作流引擎（`internal/bpmn`）
 
@@ -67,7 +75,7 @@
 │   ├── response/               统一响应封装
 │   └── utils/                  工具函数与类型转换
 ├── docs/                       Swagger 产物与分阶段测试报告
-├── sql/                        初始化脚本（RBAC 种子数据、表单菜单）
+├── sql/                        初始化脚本（RBAC、表单和系统菜单、字典数据）
 ├── smart-supply-chain-ui/      Vue 3 前端工程
 └── docker-compose.yml          MariaDB + Redis 开发环境
 ```
@@ -115,7 +123,17 @@ mysql -h 127.0.0.1 -P 3307 -u root -proot123 smart_supply_chain < sql/day4_dev_s
 mysql -h 127.0.0.1 -P 3307 -u root -proot123 smart_supply_chain < sql/day12_form_menu.sql
 ```
 
-脚本支持幂等重入：`day4_dev_seed.sql` 初始化管理员、角色与菜单树，`day12_form_menu.sql` 补充动态表单菜单。
+`day4_dev_seed.sql` 初始化开发管理员、角色与菜单树，`day12_form_menu.sql` 补充动态表单菜单。已有 Day 12 环境先启动一次新版后端建表，然后执行以下 Day 13 脚本。
+
+```bash
+mysql -h 127.0.0.1 -P 3307 -u root -p smart_supply_chain < sql/day13_dept_menu.sql
+mysql -h 127.0.0.1 -P 3307 -u root -p smart_supply_chain < sql/day13_post_menu.sql
+mysql -h 127.0.0.1 -P 3307 -u root -p smart_supply_chain < sql/day13_dict_menu.sql
+mysql -h 127.0.0.1 -P 3307 -u root -p smart_supply_chain < sql/day13_dict_seed.sql
+mysql -h 127.0.0.1 -P 3307 -u root -p smart_supply_chain < sql/day13_system_menu.sql
+```
+
+脚本默认把新增菜单授权给超级管理员角色。已登录的用户需退出后重新登录以加载菜单和权限。
 
 ### 5. 启动后端服务
 
@@ -144,7 +162,7 @@ Vite 已配置将 `/dev-api` 代理至 `http://localhost:8080`，本地开发无
 
 ## 接口约定
 
-- 除 `/health`、`/captchaImage`、`/login`、`/swagger/*` 外，其余接口均需携带 `Authorization: Bearer {token}`。
+- 除 `/health`、`/captchaImage`、`/login`、`/profile/avatar/:filename`、`/swagger/*` 外，其余接口均需携带 `Authorization: Bearer {token}`。
 - Token 有效期 30 分钟，服务端同步维护 Redis 会话以支持强制下线。
 - **统一 HTTP 200 响应**：业务状态以响应体 `code` 为准（`200` 表示成功）。
 - **错误收敛**：内部异常对外返回「系统繁忙，请稍后再试」，完整堆栈仅记录在服务端日志。
@@ -153,7 +171,10 @@ Vite 已配置将 `/dev-api` 代理至 `http://localhost:8080`，本地开发无
 
 | 路由前缀 | 用途 |
 | --- | --- |
-| `/login`、`/getInfo`、`/getRouters` | 登录认证、用户信息、动态路由 |
+| `/login`、`/logout`、`/getInfo`、`/getRouters` | 登录、退出、用户信息和动态路由 |
+| `/system/user/profile` | 个人资料、密码和头像 |
+| `/system/dict`、`/system/config`、`/system/notice` | 字典、参数和通知公告 |
+| `/monitor/logininfor`、`/monitor/operlog`、`/monitor/online` | 登录日志、操作日志和在线用户 |
 | `/system/user`、`dept`、`role`、`menu`、`post` | 系统管理（完整前缀为 `/system/*`） |
 | `/flowable/definition/*` | 流程定义 |
 | `/flowable/instance/*` | 流程实例 |
@@ -170,7 +191,7 @@ go test ./...
 cd smart-supply-chain-ui && npm test
 ```
 
-后端包含 33 个测试文件，覆盖 BPMN 解析、表达式求值、审批人分配、流转边界、Handler 与鉴权；`docs/` 下归档了分阶段测试报告与问题复盘。
+后端测试覆盖 BPMN 解析、审批流转、系统管理、日志、会话和鉴权。`internal/repository` 的集成测试需要按上述步骤准备好本地数据库和配置。
 
 ## 开发约定
 

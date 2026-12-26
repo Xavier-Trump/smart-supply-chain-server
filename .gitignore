@@ -20,6 +20,9 @@
 # Config (sensitive)
 /config/config.yaml
 
+# User uploads
+/uploads/avatar/
+
 # Tool configs
 .claude/
 .obsidian/

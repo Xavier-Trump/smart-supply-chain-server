@@ -1,5 +1,6 @@
 import { createApp } from 'vue'
 import ElementPlus from 'element-plus'
+import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import 'element-plus/dist/index.css'
 import './style.css'
 import App from './App.vue'
@@ -18,11 +19,8 @@ router.beforeEach(async (to) => {
   const needsRouteInitialization = !userStore.initialized
   try {
     await userStore.initialize()
-    if (needsRouteInitialization && to.matched.length === 0) {
-      return to.fullPath
-    }
-    if (to.matched.length === 0) {
-      return '/'
+    if (to.name === 'pendingMenu') {
+      return needsRouteInitialization ? to.fullPath : '/'
     }
     return true
   } catch {
@@ -31,4 +29,4 @@ router.beforeEach(async (to) => {
   }
 })
 
-createApp(App).use(pinia).use(router).use(ElementPlus).mount('#app')
+createApp(App).use(pinia).use(router).use(ElementPlus, { locale: zhCn }).mount('#app')
