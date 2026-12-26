@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
-import { Delete, Edit, Plus, Search } from '@element-plus/icons-vue'
+import { Delete, Download, Edit, Plus, Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox, type FormInstance } from 'element-plus'
-import { changeUserStatus, createUser, deleteUser, getDepartmentOptions, getUser, listUsers, updateUser } from '../../../api/system'
+import { changeUserStatus, createUser, deleteUser, exportUsers, getDepartmentOptions, getUser, listUsers, updateUser } from '../../../api/system'
 import { useUserStore } from '../../../stores/user'
 import type { SystemUser, TreeOption } from '../../../types/api'
+import { downloadFile } from '../../../utils/download'
+import UserImport from './UserImport.vue'
 
 const userStore = useUserStore()
 const loading = ref(false)
+const exporting = ref(false)
 const dialogVisible = ref(false)
 const dialogTitle = ref('')
 const formRef = ref<FormInstance>()
@@ -24,6 +27,16 @@ function resetForm() {
 
 function flattenOptions(items: TreeOption[]): TreeOption[] {
   return items.flatMap((item) => [item, ...flattenOptions(item.children || [])])
+}
+
+async function loadDepartments() {
+  if (!userStore.hasPermission('system:dept:list')) return
+  try {
+    const response = await getDepartmentOptions()
+    departments.value = flattenOptions(response.data)
+  } catch {
+    // 部门树仅用于辅助选择，加载失败不阻塞新增或编辑用户
+  }
 }
 
 async function load() {
@@ -51,6 +64,7 @@ function create() {
   resetForm()
   dialogTitle.value = '新增用户'
   dialogVisible.value = true
+  void loadDepartments()
 }
 
 async function edit(row: SystemUser) {
@@ -59,6 +73,7 @@ async function edit(row: SystemUser) {
   Object.assign(form, response.data.user || row, { password: '' })
   dialogTitle.value = '编辑用户'
   dialogVisible.value = true
+  void loadDepartments()
 }
 
 async function submit() {
@@ -88,11 +103,18 @@ async function changeStatus(row: SystemUser) {
   }
 }
 
-onMounted(async () => {
-  const response = await getDepartmentOptions()
-  departments.value = flattenOptions(response.data)
-  load()
-})
+async function handleExport() {
+  if (exporting.value) return
+  exporting.value = true
+  try {
+    const blob = await exportUsers({ userName: query.userName, phonenumber: query.phonenumber, status: query.status })
+    downloadFile(blob, '用户数据.xlsx')
+  } finally {
+    exporting.value = false
+  }
+}
+
+onMounted(load)
 </script>
 
 <template>
@@ -103,7 +125,11 @@ onMounted(async () => {
       <el-form-item label="状态"><el-select v-model="query.status" clearable placeholder="全部"><el-option label="正常" value="0" /><el-option label="停用" value="1" /></el-select></el-form-item>
       <el-form-item><el-button type="primary" :icon="Search" @click="search">查询</el-button><el-button @click="resetSearch">重置</el-button></el-form-item>
     </el-form>
-    <div class="toolbar"><el-button v-if="userStore.hasPermission('system:user:add')" type="primary" :icon="Plus" @click="create">新增用户</el-button></div>
+    <div class="toolbar">
+      <el-button v-if="userStore.hasPermission('system:user:add')" type="primary" :icon="Plus" @click="create">新增用户</el-button>
+      <UserImport @success="load" />
+      <el-button v-if="userStore.hasPermission('system:user:export')" type="warning" :icon="Download" :loading="exporting" @click="handleExport">导出</el-button>
+    </div>
     <el-table v-loading="loading" :data="users" border>
       <el-table-column prop="userId" label="编号" width="86" />
       <el-table-column prop="userName" label="用户名称" min-width="120" />
@@ -129,5 +155,6 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.page { background: #fff; padding: 20px; border: 1px solid #dce5e2; border-radius: 6px; }.filters { margin-bottom: 4px; }.toolbar { margin: 12px 0; }.pagination { justify-content: flex-end; margin-top: 18px; }
+.filters .el-select { width: 130px; }
+.page { background: #fff; padding: 20px; border: 1px solid #dce5e2; border-radius: 6px; }.filters { margin-bottom: 4px; }.toolbar { display: flex; align-items: center; flex-wrap: wrap; row-gap: 8px; margin: 12px 0; }.pagination { justify-content: flex-end; margin-top: 18px; }
 </style>

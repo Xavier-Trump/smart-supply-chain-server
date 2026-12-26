@@ -28,6 +28,15 @@ func WithLoginClient(ctx context.Context, browser, os, location string) context.
 	return context.WithValue(ctx, loginClientKey{}, client)
 }
 
+// 登录和 Excel 导入共用长度限制，避免导入后无法登录
+func validLoginUsername(username string) bool {
+	return len(username) >= 2 && len(username) <= 20
+}
+
+func validLoginPassword(password string) bool {
+	return len(password) >= 5 && len(password) <= 20
+}
+
 // LoginService 登录业务逻辑
 type LoginService struct {
 	userRepo    UserRepoInterface
@@ -82,10 +91,10 @@ func (s *LoginService) Login(ctx context.Context, body *model.LoginBody, ipaddr 
 	}
 
 	// 1.8 用户名密码长度校验
-	if len(body.Username) < 2 || len(body.Username) > 20 {
+	if !validLoginUsername(body.Username) {
 		return "", fmt.Errorf("用户名必须在2-20个字符之间")
 	}
-	if len(body.Password) < 5 || len(body.Password) > 20 {
+	if !validLoginPassword(body.Password) {
 		return "", fmt.Errorf("密码必须在5-20个字符之间")
 	}
 

@@ -54,7 +54,7 @@
 | 工作流引擎 | 自研 BPMN 解析与执行引擎，`expr-lang/expr` 表达式求值 |
 | 接口文档 | Swagger（`swag` 注解生成） |
 | 辅助组件 | `base64Captcha`（验证码）、`excelize`（Excel 读写） |
-| 前端 | Vue 3、TypeScript、Element Plus、Pinia、Vue Router、Vue Flow、Vite |
+| 前端 | Vue 3、TypeScript、Element Plus、Pinia、Vue Router、Vue Flow、ECharts、Vite |
 | 测试 | Go 标准库测试（`miniredis`、`go-sqlmock`）、Vitest、`@vue/test-utils` |
 | 容器环境 | `docker-compose`（MariaDB 10.11 + Redis 7） |
 
@@ -143,6 +143,12 @@ mysql -h 127.0.0.1 -P 3307 -u root -p smart_supply_chain < sql/day14_flow_menu.s
 mysql -h 127.0.0.1 -P 3307 -u root -p smart_supply_chain < sql/day14_catalog_menu.sql
 ```
 
+Day 18 在系统管理菜单下补充用户导入、用户导出和角色导出权限。字典类型、字典数据和流程表单导出沿用已有权限。
+
+```bash
+mysql -h 127.0.0.1 -P 3307 -u root -p smart_supply_chain < sql/day18_excel_menu.sql
+```
+
 脚本默认把新增菜单授权给超级管理员角色。已登录的用户需退出后重新登录以加载菜单和权限。普通角色发起时还需要流程定义列表、表单查询和任务查询权限，办理时需要表单查询、任务查询及任务办理权限。详情页读取实例、流程图和流转记录分别需要实例查询、流程定义查询和任务列表权限。
 
 ### 5. 启动后端服务
@@ -164,6 +170,8 @@ npm run dev
 ```
 
 Vite 已配置将 `/dev-api` 代理至 `http://localhost:8080`，本地开发无需额外处理跨域。
+
+生产部署时，在前端目录执行 `npm run build`，将 `dist/` 内的文件部署至 `/usr/share/nginx/html/`。使用 [nginx.conf](smart-supply-chain-ui/nginx.conf) 替换 Nginx 的 `conf.d/default.conf`。示例将 `/dev-api/` 转发至 `http://127.0.0.1:8080/`，后端位于其他主机或容器时需调整 `proxy_pass`。执行 `nginx -t` 检查通过后再重载配置。
 
 ### 7. 登录验证
 

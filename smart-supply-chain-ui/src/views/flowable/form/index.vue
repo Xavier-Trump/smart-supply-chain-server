@@ -1,27 +1,44 @@
 <script setup lang="ts">
 // 表单模板列表页
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Delete, Download, Edit, Plus, Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { deleteForms, exportForm, listForms } from '../../../api/form'
+import { useUserStore } from '../../../stores/user'
 import type { FormTemplate } from '../../../types/api'
+import { downloadFile } from '../../../utils/download'
 
 const router = useRouter()
+const userStore = useUserStore()
+const canCreate = computed(() => router.hasRoute('FlowFormDesign') && userStore.hasPermission('flowable:form:add'))
+const canEdit = computed(
+  () => router.hasRoute('FlowFormDesign')
+    && userStore.hasPermission('flowable:form:query')
+    && userStore.hasPermission('flowable:form:edit'),
+)
+const canRemove = computed(() => userStore.hasPermission('flowable:form:remove'))
+const canExport = computed(() => userStore.hasPermission('flowable:form:export'))
 const forms = ref<FormTemplate[]>([])
 const total = ref(0)
 const loading = ref(false)
+const navigating = ref(false)
+const removing = ref(false)
+const exporting = ref(false)
 const selectedIds = ref<number[]>([])
 const query = reactive({ pageNum: 1, pageSize: 10, formName: '' })
 
+let requestId = 0
 async function load() {
+  const id = ++requestId
   loading.value = true
   try {
     const response = await listForms(query)
+    if (id !== requestId) return
     forms.value = response.rows
     total.value = response.total
   } finally {
-    loading.value = false
+    if (id === requestId) loading.value = false
   }
 }
 
@@ -32,31 +49,44 @@ function handleSelectionChange(rows: FormTemplate[]) {
   selectedIds.value = rows.map((row) => row.formId)
 }
 
-function openCreate() {
-  router.push('/flowable/form/design')
-}
-
-function openEdit(row: FormTemplate) {
-  router.push({ path: '/flowable/form/design', query: { formId: row.formId } })
+async function openDesigner(row?: FormTemplate) {
+  const allowed = row ? canEdit.value : canCreate.value
+  if (!allowed || navigating.value) return
+  navigating.value = true
+  try {
+    await router.push({ name: 'FlowFormDesign', query: row ? { formId: row.formId } : {} })
+  } finally {
+    navigating.value = false
+  }
 }
 
 async function remove(row?: FormTemplate) {
+  if (!canRemove.value || removing.value) return
   const ids = row ? [row.formId] : selectedIds.value
   if (!ids.length) return
   const tip = row ? `确认删除表单"${row.formName}"吗` : `确认删除选中的 ${ids.length} 个表单吗`
-  await ElMessageBox.confirm(tip, '删除表单', { type: 'warning' })
-  await deleteForms(ids.join(','))
-  ElMessage.success('删除成功')
-  load()
+  removing.value = true
+  try {
+    const confirmed = await ElMessageBox.confirm(tip, '删除表单', { type: 'warning' }).catch(() => false)
+    if (!confirmed) return
+    await deleteForms(ids.join(','))
+    ElMessage.success('删除成功')
+    if (ids.length === forms.value.length && query.pageNum > 1) query.pageNum--
+    await load()
+  } finally {
+    removing.value = false
+  }
 }
 
 async function handleExport() {
-  const blob = await exportForm({ formName: query.formName })
-  const link = document.createElement('a')
-  link.href = URL.createObjectURL(blob)
-  link.download = '表单数据.xlsx'
-  link.click()
-  URL.revokeObjectURL(link.href)
+  if (!canExport.value || exporting.value) return
+  exporting.value = true
+  try {
+    const blob = await exportForm({ formName: query.formName })
+    downloadFile(blob, '表单数据.xlsx')
+  } finally {
+    exporting.value = false
+  }
 }
 
 onMounted(load)
@@ -74,9 +104,9 @@ onMounted(load)
       </el-form-item>
     </el-form>
     <div class="toolbar">
-      <el-button type="primary" :icon="Plus" @click="openCreate">新增</el-button>
-      <el-button type="danger" :icon="Delete" :disabled="!selectedIds.length" @click="remove()">删除</el-button>
-      <el-button :icon="Download" @click="handleExport">导出</el-button>
+      <el-button v-if="canCreate" type="primary" :icon="Plus" :disabled="navigating" @click="openDesigner()">新增</el-button>
+      <el-button v-if="canRemove" type="danger" :icon="Delete" :disabled="!selectedIds.length || removing" :loading="removing" @click="remove()">删除</el-button>
+      <el-button v-if="canExport" :icon="Download" :loading="exporting" @click="handleExport">导出</el-button>
     </div>
     <el-table v-loading="loading" :data="forms" border @selection-change="handleSelectionChange">
       <el-table-column type="selection" width="55" />
@@ -85,8 +115,8 @@ onMounted(load)
       <el-table-column prop="createTime" label="创建时间" min-width="170" />
       <el-table-column label="操作" width="160" fixed="right">
         <template #default="{ row }">
-          <el-button text type="primary" :icon="Edit" @click="openEdit(row)">编辑</el-button>
-          <el-button text type="danger" :icon="Delete" @click="remove(row)">删除</el-button>
+          <el-button v-if="canEdit" text type="primary" :icon="Edit" :disabled="navigating" @click="openDesigner(row)">编辑</el-button>
+          <el-button v-if="canRemove" text type="danger" :icon="Delete" :disabled="removing" @click="remove(row)">删除</el-button>
         </template>
       </el-table-column>
     </el-table>

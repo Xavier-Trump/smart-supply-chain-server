@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Menu as MenuIcon, Setting, User, UserFilled } from '@element-plus/icons-vue'
 import type { MenuItem } from '../types/api'
+import { translateSystemLabel } from '../utils/locale'
 
 const props = defineProps<{
   menus: MenuItem[]
@@ -30,13 +31,13 @@ function getIcon(icon: string) {
     <el-sub-menu v-if="menu.children?.length && menu.visible === '0'" :index="getPath(menu)">
       <template #title>
         <el-icon><component :is="getIcon(menu.icon)" /></el-icon>
-        <span>{{ menu.menuName }}</span>
+        <span>{{ translateSystemLabel(menu.menuName) }}</span>
       </template>
       <SidebarMenu :menus="menu.children" :parent-path="getPath(menu)" />
     </el-sub-menu>
     <el-menu-item v-else-if="menu.menuType === 'C' && menu.visible === '0'" :index="getPath(menu)">
       <el-icon><component :is="getIcon(menu.icon)" /></el-icon>
-      <span>{{ menu.menuName }}</span>
+      <span>{{ translateSystemLabel(menu.menuName) }}</span>
     </el-menu-item>
   </template>
 </template>

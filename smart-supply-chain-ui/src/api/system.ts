@@ -21,6 +21,21 @@ export function deleteUser(userId: number) {
   return apiRequest<ApiResponse<null>>({ method: 'delete', url: `/system/user/${userId}` })
 }
 
+export function exportUsers(params: Record<string, unknown>) {
+  return apiRequest<Blob>({ method: 'post', url: '/system/user/export', params, responseType: 'blob' })
+}
+
+export function downloadUserTemplate() {
+  return apiRequest<Blob>({ method: 'post', url: '/system/user/importTemplate', responseType: 'blob' })
+}
+
+export function importUsers(file: File, updateSupport: boolean) {
+  const data = new FormData()
+  data.append('file', file, file.name)
+  data.append('updateSupport', String(updateSupport))
+  return apiRequest<ApiResponse<null>>({ method: 'post', url: '/system/user/importData', data })
+}
+
 export function changeUserStatus(userId: number, status: string) {
   return apiRequest<ApiResponse<null>>({ method: 'put', url: '/system/user/changeStatus', data: { userId, status } })
 }
@@ -71,6 +86,10 @@ export function updateRole(data: Record<string, unknown>) {
 
 export function deleteRole(roleId: number) {
   return apiRequest<ApiResponse<null>>({ method: 'delete', url: `/system/role/${roleId}` })
+}
+
+export function exportRoles(params: Record<string, unknown>) {
+  return apiRequest<Blob>({ method: 'post', url: '/system/role/export', params, responseType: 'blob' })
 }
 
 export function changeRoleStatus(roleId: number, status: string) {

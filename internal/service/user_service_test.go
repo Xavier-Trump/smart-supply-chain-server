@@ -4,11 +4,13 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/model"
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/repository"
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 // mockUserRepo 是 UserRepo 的 mock 实现
@@ -593,10 +595,18 @@ func TestImportUsers_NewUser(t *testing.T) {
 	insertCalled := false
 	repo := &mockUserRepo{
 		checkUserNameUniqueFn: func(userName string, excludeUserID int64) (*model.SysUser, error) {
-			return nil, errors.New("not found")
+			return nil, gorm.ErrRecordNotFound
 		},
 		insertFn: func(user *model.SysUser) error {
 			insertCalled = true
+			if user.UserName != "newuser" || user.NickName != "新用户" ||
+				user.Email != "email@test.com" || user.Phonenumber != "13800138000" ||
+				user.Sex != "0" || user.Status != "0" || user.CreateBy != "admin" || user.DelFlag != "0" {
+				t.Errorf("imported user fields mismatch: %+v", user)
+			}
+			if user.Password == "" || user.Password == "password123" {
+				t.Errorf("password should be bcrypt hashed, got %q", user.Password)
+			}
 			return nil
 		},
 	}
@@ -614,6 +624,9 @@ func TestImportUsers_NewUser(t *testing.T) {
 	if msg == "" {
 		t.Error("expected success message")
 	}
+	if msg != "导入完成，成功 1 条，失败 0 条" {
+		t.Errorf("unexpected message: %q", msg)
+	}
 	if !insertCalled {
 		t.Error("Insert should have been called for new user")
 	}
@@ -621,6 +634,7 @@ func TestImportUsers_NewUser(t *testing.T) {
 
 func TestImportUsers_DuplicateSkip(t *testing.T) {
 	insertCalled := false
+	updateCalled := false
 	repo := &mockUserRepo{
 		checkUserNameUniqueFn: func(userName string, excludeUserID int64) (*model.SysUser, error) {
 			return &model.SysUser{UserID: 99, UserName: userName}, nil // 已存在
@@ -629,13 +643,17 @@ func TestImportUsers_DuplicateSkip(t *testing.T) {
 			insertCalled = true
 			return nil
 		},
+		updateFn: func(user *model.SysUser) error {
+			updateCalled = true
+			return nil
+		},
 	}
 	svc := NewUserService(repo)
 	lu := &model.LoginUser{UserID: 1, UserName: "admin"}
 	c, _ := newUserTestContext(lu)
 
 	rows := [][]string{
-		{"existinguser", "已有用户", "", "", "0", "0", "pass"},
+		{"existinguser", "已有用户", "", "", "0", "0", "pass123"},
 	}
 	msg, err := svc.ImportUsers(c, rows, false) // updateSupport=false
 	if err != nil {
@@ -644,8 +662,379 @@ func TestImportUsers_DuplicateSkip(t *testing.T) {
 	if msg == "" {
 		t.Error("expected message")
 	}
+	if msg != "导入完成，成功 0 条，失败 1 条" {
+		t.Errorf("unexpected message: %q", msg)
+	}
 	if insertCalled {
 		t.Error("Insert should NOT be called for duplicate with updateSupport=false")
+	}
+	if updateCalled {
+		t.Error("Update should NOT be called for duplicate with updateSupport=false")
+	}
+}
+
+func TestImportUsers_UpdateSixColumnsPreservesPasswordAndRemark(t *testing.T) {
+	remark := "原备注"
+	deptID := int64(1)
+	existing := &model.SysUser{
+		UserID:      20,
+		UserName:    "existinguser",
+		NickName:    "旧昵称",
+		Password:    "$2a$10$originalpasswordhash",
+		Email:       "old@test.com",
+		Phonenumber: "13800000000",
+		Sex:         "0",
+		Status:      "0",
+		Remark:      &remark,
+		DeptID:      &deptID,
+	}
+	getByIDCalled := false
+	updateUniqueCheckCalled := false
+	insertCalled := false
+	var updated *model.SysUser
+	repo := &mockUserRepo{
+		checkUserNameUniqueFn: func(userName string, excludeUserID int64) (*model.SysUser, error) {
+			if excludeUserID == 0 {
+				return existing, nil
+			}
+			if excludeUserID == existing.UserID {
+				updateUniqueCheckCalled = true
+				return nil, gorm.ErrRecordNotFound
+			}
+			t.Errorf("unexpected excludeUserID: %d", excludeUserID)
+			return nil, nil
+		},
+		getByIDFn: func(userID int64) (*model.SysUser, error) {
+			getByIDCalled = true
+			if userID != existing.UserID {
+				t.Errorf("expected userID %d, got %d", existing.UserID, userID)
+			}
+			return existing, nil
+		},
+		checkPhoneUniqueFn: func(phonenumber string, excludeUserID int64) (*model.SysUser, error) {
+			return nil, gorm.ErrRecordNotFound
+		},
+		checkEmailUniqueFn: func(email string, excludeUserID int64) (*model.SysUser, error) {
+			return nil, gorm.ErrRecordNotFound
+		},
+		insertFn: func(user *model.SysUser) error {
+			insertCalled = true
+			return nil
+		},
+		updateFn: func(user *model.SysUser) error {
+			updated = user
+			return nil
+		},
+	}
+	svc := NewUserService(repo)
+	lu := &model.LoginUser{UserID: 10, UserName: "editor", DeptID: &deptID}
+	c, _ := newUserTestContext(lu)
+
+	// Excel 最末密码列为空时读取结果只有六列
+	rows := [][]string{
+		{"existinguser", "更新昵称", "new@test.com", "13900139000", "1", "1"},
+	}
+	msg, err := svc.ImportUsers(c, rows, true)
+	if err != nil {
+		t.Fatalf("ImportUsers failed: %v", err)
+	}
+	if msg != "导入完成，成功 1 条，失败 0 条" {
+		t.Errorf("unexpected message: %q", msg)
+	}
+	if insertCalled {
+		t.Error("Insert should NOT be called for existing user")
+	}
+	if !getByIDCalled || !updateUniqueCheckCalled {
+		t.Errorf("update should go through UpdateUser: getByID=%v uniqueCheck=%v", getByIDCalled, updateUniqueCheckCalled)
+	}
+	if updated == nil {
+		t.Fatal("Update should have been called for existing user")
+	}
+	if updated.UserID != existing.UserID || updated.NickName != "更新昵称" ||
+		updated.Email != "new@test.com" || updated.Phonenumber != "13900139000" ||
+		updated.Sex != "1" || updated.Status != "1" || updated.UpdateBy != "editor" {
+		t.Errorf("updated fields mismatch: %+v", updated)
+	}
+	if updated.Password != "" && updated.Password != existing.Password {
+		t.Errorf("password should be preserved, got %q", updated.Password)
+	}
+	if updated.Remark == nil || *updated.Remark != remark {
+		t.Errorf("remark should be preserved, got %v", updated.Remark)
+	}
+}
+
+func TestImportUsers_ProtectedTargets(t *testing.T) {
+	cases := []struct {
+		name   string
+		login  *model.LoginUser
+		target *model.SysUser
+	}{
+		{
+			name:   "super admin",
+			login:  &model.LoginUser{UserID: 1, UserName: "admin", DeptID: ptrInt64(1)},
+			target: &model.SysUser{UserID: 1, UserName: "admin", DeptID: ptrInt64(1)},
+		},
+		{
+			name:   "cross department",
+			login:  &model.LoginUser{UserID: 10, UserName: "dept1user", DeptID: ptrInt64(1)},
+			target: &model.SysUser{UserID: 30, UserName: "otherdept", DeptID: ptrInt64(2)},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			insertCalled := false
+			updateCalled := false
+			repo := &mockUserRepo{
+				checkUserNameUniqueFn: func(userName string, excludeUserID int64) (*model.SysUser, error) {
+					if excludeUserID == 0 {
+						return tc.target, nil
+					}
+					return nil, gorm.ErrRecordNotFound
+				},
+				getByIDFn: func(userID int64) (*model.SysUser, error) {
+					return tc.target, nil
+				},
+				insertFn: func(user *model.SysUser) error {
+					insertCalled = true
+					return nil
+				},
+				updateFn: func(user *model.SysUser) error {
+					updateCalled = true
+					return nil
+				},
+			}
+			svc := NewUserService(repo)
+			c, _ := newUserTestContext(tc.login)
+			rows := [][]string{
+				{tc.target.UserName, "越权修改", "x@test.com", "13900139000", "0", "0", "pass123"},
+			}
+			msg, err := svc.ImportUsers(c, rows, true)
+			if err != nil {
+				t.Fatalf("ImportUsers failed: %v", err)
+			}
+			if msg != "导入完成，成功 0 条，失败 1 条" {
+				t.Errorf("unexpected message: %q", msg)
+			}
+			if insertCalled || updateCalled {
+				t.Errorf("protected target must not be written: insert=%v update=%v", insertCalled, updateCalled)
+			}
+		})
+	}
+}
+
+func TestImportUsers_PartialFailureSummary(t *testing.T) {
+	insertCalled := 0
+	updateCalled := false
+	repo := &mockUserRepo{
+		checkUserNameUniqueFn: func(userName string, excludeUserID int64) (*model.SysUser, error) {
+			switch userName {
+			case "new_ok", "new_err":
+				return nil, gorm.ErrRecordNotFound
+			case "dup":
+				return &model.SysUser{UserID: 22, UserName: userName}, nil
+			default:
+				return nil, gorm.ErrRecordNotFound
+			}
+		},
+		insertFn: func(user *model.SysUser) error {
+			insertCalled++
+			if user.UserName == "new_err" {
+				return errors.New("insert failed")
+			}
+			return nil
+		},
+		updateFn: func(user *model.SysUser) error {
+			updateCalled = true
+			return nil
+		},
+	}
+	svc := NewUserService(repo)
+	lu := &model.LoginUser{UserID: 1, UserName: "admin"}
+	c, _ := newUserTestContext(lu)
+
+	rows := [][]string{
+		{"new_ok", "成功用户", "ok@test.com", "13800000001", "0", "0", "pass123"},
+		{"dup", "重复用户", "dup@test.com", "13800000002", "0", "0", "pass123"},
+		{"bad"},
+		{"new_err", "失败用户", "err@test.com", "13800000003", "0", "0", "pass123"},
+	}
+	msg, err := svc.ImportUsers(c, rows, false)
+	if err != nil {
+		t.Fatalf("ImportUsers failed: %v", err)
+	}
+	if msg != "导入完成，成功 1 条，失败 3 条" {
+		t.Errorf("unexpected message: %q", msg)
+	}
+	if insertCalled != 2 {
+		t.Errorf("expected 2 insert attempts, got %d", insertCalled)
+	}
+	if updateCalled {
+		t.Error("Update should NOT be called with updateSupport=false")
+	}
+}
+
+func TestImportUsers_LookupErrorDoesNotInsert(t *testing.T) {
+	insertCalled := false
+	updateCalled := false
+	repo := &mockUserRepo{
+		checkUserNameUniqueFn: func(userName string, excludeUserID int64) (*model.SysUser, error) {
+			return nil, errors.New("query failed")
+		},
+		insertFn: func(user *model.SysUser) error {
+			insertCalled = true
+			return nil
+		},
+		updateFn: func(user *model.SysUser) error {
+			updateCalled = true
+			return nil
+		},
+	}
+	svc := NewUserService(repo)
+	lu := &model.LoginUser{UserID: 1, UserName: "admin"}
+	c, _ := newUserTestContext(lu)
+
+	rows := [][]string{
+		{"lookup_err", "查询失败用户", "err@test.com", "13800000004", "0", "0", "pass123"},
+	}
+	msg, err := svc.ImportUsers(c, rows, true)
+	if err != nil {
+		t.Fatalf("ImportUsers failed: %v", err)
+	}
+	if msg != "导入完成，成功 0 条，失败 1 条" {
+		t.Errorf("unexpected message: %q", msg)
+	}
+	if insertCalled {
+		t.Error("Insert must NOT be called when uniqueness lookup fails")
+	}
+	if updateCalled {
+		t.Error("Update must NOT be called when uniqueness lookup fails")
+	}
+}
+
+func TestImportUsers_RejectsInvalidNameOrPassword(t *testing.T) {
+	cases := []struct {
+		name          string
+		userName      string
+		password      string
+		updateSupport bool
+		existing      bool
+	}{
+		{"新增用户名过短", "a", "abcde", false, false},
+		{"新增用户名过长", strings.Repeat("a", 21), "abcde", false, false},
+		{"新增多字节用户名过长", strings.Repeat("中", 10), "abcde", false, false},
+		{"新增密码过短", "validname", "abcd", false, false},
+		{"新增密码过长", "validname", strings.Repeat("p", 21), false, false},
+		{"更新用户名过短", "a", "abcde", true, true},
+		{"更新用户名过长", strings.Repeat("a", 21), "abcde", true, true},
+		{"更新多字节用户名过长", strings.Repeat("中", 10), "abcde", true, true},
+		{"更新密码过短", "existing", "abcd", true, true},
+		{"更新密码过长", "existing", strings.Repeat("p", 21), true, true},
+		{"更新多字节密码过长", "existing", strings.Repeat("密", 10), true, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			insertCalled := false
+			updateCalled := false
+			existingUser := &model.SysUser{UserID: 20, UserName: tc.userName, DeptID: ptrInt64(1)}
+			repo := &mockUserRepo{
+				checkUserNameUniqueFn: func(userName string, excludeUserID int64) (*model.SysUser, error) {
+					if tc.existing && excludeUserID == 0 {
+						return existingUser, nil
+					}
+					return nil, gorm.ErrRecordNotFound
+				},
+				getByIDFn: func(userID int64) (*model.SysUser, error) {
+					return existingUser, nil
+				},
+				insertFn: func(user *model.SysUser) error {
+					insertCalled = true
+					return nil
+				},
+				updateFn: func(user *model.SysUser) error {
+					updateCalled = true
+					return nil
+				},
+			}
+			svc := NewUserService(repo)
+			c, _ := newUserTestContext(&model.LoginUser{UserID: 1, UserName: "admin"})
+			rows := [][]string{
+				{tc.userName, "边界测试", "", "", "0", "0", tc.password},
+			}
+			msg, err := svc.ImportUsers(c, rows, tc.updateSupport)
+			if err != nil {
+				t.Fatalf("ImportUsers failed: %v", err)
+			}
+			if msg != "导入完成，成功 0 条，失败 1 条" {
+				t.Errorf("unexpected message: %q", msg)
+			}
+			if insertCalled || updateCalled {
+				t.Errorf("invalid input must not write: insert=%v update=%v", insertCalled, updateCalled)
+			}
+		})
+	}
+}
+
+func TestImportUsers_AcceptsLengthBoundaries(t *testing.T) {
+	cases := []struct {
+		name          string
+		userName      string
+		password      string
+		updateSupport bool
+	}{
+		{"新增最短边界", "ab", "abcde", false},
+		{"新增长度上限", strings.Repeat("u", 20), strings.Repeat("p", 20), false},
+		{"更新最短边界", "ab", "abcde", true},
+		{"更新长度上限", strings.Repeat("u", 20), strings.Repeat("p", 20), true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			insertCalled := false
+			updateCalled := false
+			deptID := int64(1)
+			existingUser := &model.SysUser{
+				UserID: 20, UserName: tc.userName, Password: "old-hash", DeptID: &deptID,
+			}
+			repo := &mockUserRepo{
+				checkUserNameUniqueFn: func(userName string, excludeUserID int64) (*model.SysUser, error) {
+					if tc.updateSupport && excludeUserID == 0 {
+						return existingUser, nil
+					}
+					return nil, gorm.ErrRecordNotFound
+				},
+				getByIDFn: func(userID int64) (*model.SysUser, error) {
+					return existingUser, nil
+				},
+				insertFn: func(user *model.SysUser) error {
+					insertCalled = true
+					return nil
+				},
+				updateFn: func(user *model.SysUser) error {
+					updateCalled = true
+					return nil
+				},
+			}
+			svc := NewUserService(repo)
+			c, _ := newUserTestContext(&model.LoginUser{UserID: 1, UserName: "admin"})
+			rows := [][]string{
+				{tc.userName, "边界有效", "", "", "0", "0", tc.password},
+			}
+			msg, err := svc.ImportUsers(c, rows, tc.updateSupport)
+			if err != nil {
+				t.Fatalf("ImportUsers failed: %v", err)
+			}
+			if msg != "导入完成，成功 1 条，失败 0 条" {
+				t.Errorf("unexpected message: %q", msg)
+			}
+			if tc.updateSupport {
+				if !updateCalled || insertCalled {
+					t.Errorf("expected update only: insert=%v update=%v", insertCalled, updateCalled)
+				}
+				return
+			}
+			if !insertCalled || updateCalled {
+				t.Errorf("expected insert only: insert=%v update=%v", insertCalled, updateCalled)
+			}
+		})
 	}
 }
 

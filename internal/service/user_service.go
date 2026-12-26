@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/model"
@@ -13,6 +14,7 @@ import (
 	"github.com/Xavier-Trump/smart-supply-chain-server/pkg/response"
 	"github.com/gin-gonic/gin"
 	"golang.org/x/crypto/bcrypt"
+	"gorm.io/gorm"
 )
 
 // ErrNoPermission 无权限访问的错误哨兵，Handler 层通过 errors.Is 判断
@@ -434,98 +436,56 @@ func (s *UserService) ExportUsers(c *gin.Context, filter repository.UserFilter) 
 // ImportUsers 从 Excel 数据导入用户，对标原项目 importUser
 // updateSupport 为 true 时，已存在的用户执行更新而非跳过
 func (s *UserService) ImportUsers(c *gin.Context, rows [][]string, updateSupport bool) (string, error) {
-	// 获取当前登录用户
-	loginUser, err := getLoginUser(c)
-	if err != nil {
+	if _, err := getLoginUser(c); err != nil {
 		return "", err
 	}
 
 	successCount := 0
-	failCount := 0
-
 	for _, row := range rows {
-		// 每行格式：[用户名, 昵称, 邮箱, 手机号, 性别, 状态, 密码]
-		if len(row) < 7 {
-			failCount++
-			continue
-		}
-
-		userName := row[0]
-		// 跳过用户名为空的行
-		if userName == "" {
-			failCount++
-			continue
-		}
-
-		nickName := row[1]
-		email := row[2]
-		phonenumber := row[3]
-		sex := row[4]
-		status := row[5]
-		password := row[6]
-
-		// 检查用户名是否已存在
-		existingUser, _ := s.repo.CheckUserNameUnique(userName, 0)
-		if existingUser == nil {
-			// 不存在则新增
-			encryptedPassword, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-			if err != nil {
-				failCount++
-				continue
-			}
-
-			newUser := model.SysUser{
-				UserName:    userName,
-				NickName:    nickName,
-				Password:    string(encryptedPassword),
-				Email:       email,
-				Phonenumber: phonenumber,
-				Sex:         sex,
-				Status:      status,
-				DelFlag:     "0",
-				CreateBy:    loginUser.UserName,
-			}
-
-			if err := s.repo.Insert(&newUser); err != nil {
-				failCount++
-				continue
-			}
+		if err := s.importUser(c, row, updateSupport); err == nil {
 			successCount++
-		} else if updateSupport {
-			// 已存在且支持更新
-			updateUser := model.SysUser{
-				UserID:      existingUser.UserID,
-				NickName:    nickName,
-				Email:       email,
-				Phonenumber: phonenumber,
-				Sex:         sex,
-				Status:      status,
-				UpdateBy:    loginUser.UserName,
-			}
-
-			// 如果提供了密码则更新密码
-			if password != "" {
-				encryptedPassword, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-				if err != nil {
-					failCount++
-					continue
-				}
-				updateUser.Password = string(encryptedPassword)
-			}
-
-			if err := s.repo.Update(&updateUser); err != nil {
-				failCount++
-				continue
-			}
-			successCount++
-		} else {
-			// 已存在但不支持更新，跳过
-			failCount++
 		}
 	}
+	return fmt.Sprintf("导入完成，成功 %d 条，失败 %d 条", successCount, len(rows)-successCount), nil
+}
 
-	message := fmt.Sprintf("恭喜您，数据已全部导入成功！共 %d 条，失败 %d 条", successCount, failCount)
-	return message, nil
+// 导入与页面编辑共用唯一性校验、管理员保护和部门权限检查
+func (s *UserService) importUser(c *gin.Context, row []string, updateSupport bool) error {
+	// Excel 会省略行尾的空白单元格，更新用户时允许密码列留空
+	if len(row) < 6 || len(row) > 7 {
+		return errors.New("请按用户导入模板填写")
+	}
+	userName, nickName := strings.TrimSpace(row[0]), strings.TrimSpace(row[1])
+	if !validLoginUsername(userName) || nickName == "" {
+		return errors.New("用户名称长度不符合登录要求或昵称为空")
+	}
+	password := ""
+	if len(row) == 7 {
+		password = row[6]
+	}
+	if password != "" && !validLoginPassword(password) {
+		return errors.New("密码长度不符合登录要求")
+	}
+	existing, err := s.repo.CheckUserNameUnique(userName, 0)
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
+	}
+	if existing == nil {
+		if password == "" {
+			return errors.New("新增用户必须填写密码")
+		}
+		return s.InsertUser(c, &model.CreateUserBody{
+			UserName: userName, NickName: nickName, Password: password,
+			Email: row[2], Phonenumber: row[3], Sex: row[4], Status: row[5],
+		})
+	}
+	if !updateSupport {
+		return ErrUserNameDuplicate
+	}
+	return s.UpdateUser(c, &model.UpdateUserBody{
+		UserID: existing.UserID, UserName: userName, NickName: nickName, Password: password,
+		Email: row[2], Phonenumber: row[3], Sex: row[4], Status: row[5], Remark: existing.Remark,
+	})
 }
 
 // deptIDToString 将部门ID指针转为字符串

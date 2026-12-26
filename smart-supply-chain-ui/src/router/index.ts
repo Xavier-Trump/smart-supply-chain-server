@@ -1,9 +1,11 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import type { Component } from 'vue'
 import type { MenuItem } from '../types/api'
-import Layout from '../layout/index.vue'
-import DashboardView from '../views/dashboard/index.vue'
-import LoginView from '../views/login/index.vue'
+
+// 布局和登录页使用用户状态，延迟加载避免热更新时循环引用路由
+const Layout = () => import('../layout/index.vue')
+const LoginView = () => import('../views/login/index.vue')
+const DashboardView = () => import('../views/dashboard/index.vue')
 
 // 字典类型和数据页相互跳转，路由名称不受菜单自定义名称影响
 const dictRouteNames: Record<string, string> = {
@@ -67,7 +69,14 @@ export const router = createRouter({
   ],
 })
 
-const addedRouteNames = new Set<string>()
+// 记录动态路由的移除句柄，账号切换时只清理本次菜单注册的页面
+const menuRoutes = new Map<string, () => void>()
+const staticPaths = new Set(router.getRoutes().map(route => normalizePath(route.path).toLowerCase()))
+
+function normalizePath(path: string): string {
+  const normalized = ('/' + path).replace(/\/{2,}/g, '/')
+  return normalized.length > 1 ? normalized.replace(/\/+$/, '') : normalized
+}
 
 function joinPath(parentPath: string, path: string): string {
   if (path.startsWith('/')) {
@@ -76,12 +85,41 @@ function joinPath(parentPath: string, path: string): string {
   return `/${[parentPath, path].filter(Boolean).join('/').replace(/^\/+|\/+$/g, '')}`
 }
 
-function collectPageMenus(menus: MenuItem[], parentPath = ''): Array<{ menu: MenuItem; path: string }> {
+function collectPageMenus(
+  menus: MenuItem[],
+  parentPath = '',
+): Array<{ menu: MenuItem; path: string }> {
   return menus.flatMap((menu) => {
     const path = joinPath(parentPath, menu.path)
-    const current = menu.menuType === 'C' && menu.component ? [{ menu, path }] : []
-    return current.concat(collectPageMenus(menu.children || [], path))
+    if (menu.status !== '0') {
+      return []
+    }
+    if (menu.menuType === 'C') {
+      return menu.component ? [{ menu, path }] : []
+    }
+    if (menu.menuType !== 'M') {
+      return []
+    }
+    return collectPageMenus(menu.children || [], path)
   })
+}
+
+function registerMenuRoute(
+  name: string,
+  path: string,
+  component: () => Promise<{ default: Component }>,
+  title: string,
+) {
+  const normalizedPath = normalizePath(path)
+  const key = normalizedPath.toLowerCase()
+  if (router.hasRoute(name) || staticPaths.has(key) || menuRoutes.has(key)) return
+  const removeRoute = router.addRoute('root', {
+    path: normalizedPath.replace(/^\//, ''),
+    name,
+    component,
+    meta: { title },
+  })
+  menuRoutes.set(key, removeRoute)
 }
 
 export function addMenuRoutes(menus: MenuItem[]) {
@@ -91,32 +129,20 @@ export function addMenuRoutes(menus: MenuItem[]) {
       continue
     }
     const name = dictRouteNames[menu.component] || menu.routeName || `menu-${menu.menuId}`
-    if (addedRouteNames.has(name)) {
-      continue
-    }
-    router.addRoute('root', {
-      path: path.replace(/^\//, ''),
-      name,
-      component,
-      meta: { title: menu.menuName },
-    })
-    addedRouteNames.add(name)
+    registerMenuRoute(name, path, component, menu.menuName)
   }
   // 字典类型和数据共用列表权限，角色可能只分配了可见的字典管理菜单
   if (router.hasRoute('SystemDict') && !router.hasRoute('DictData')) {
-    router.addRoute('root', {
-      path: 'system/dict-data/:dictId',
-      name: 'DictData',
-      component: () => import('../views/system/dict/data.vue'),
-      meta: { title: '字典数据' },
-    })
-    addedRouteNames.add('DictData')
+    registerMenuRoute(
+      'DictData',
+      '/system/dict-data/:dictId',
+      componentMap['system/dict/data']!,
+      '字典数据',
+    )
   }
 }
 
 export function resetMenuRoutes() {
-  for (const name of addedRouteNames) {
-    router.removeRoute(name)
-  }
-  addedRouteNames.clear()
+  for (const removeRoute of menuRoutes.values()) removeRoute()
+  menuRoutes.clear()
 }

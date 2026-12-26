@@ -15,12 +15,18 @@ import { formatDateTime } from '../../../utils/format'
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
+const canCreate = computed(() => userStore.hasPermission('system:dict:add'))
 const canEdit = computed(() => userStore.hasPermission('system:dict:edit') && userStore.hasPermission('system:dict:query'))
+const canRemove = computed(() => userStore.hasPermission('system:dict:remove'))
+const canExport = computed(() => userStore.hasPermission('system:dict:export'))
 const typeOptions = ref<DictType[]>([])
 const currentType = computed(() => typeOptions.value.find((item) => String(item.dictId) === route.params.dictId))
 const statusLabels = ref({ '0': '正常', '1': '停用' })
 const loading = ref(true)
 const saving = ref(false)
+const editing = ref(false)
+const removing = ref(false)
+const exporting = ref(false)
 const dataList = ref<DictData[]>([])
 const selectedCodes = ref<number[]>([])
 const total = ref(0)
@@ -102,7 +108,7 @@ function handleSelectionChange(rows: DictData[]) {
 
 /** 新增时锁定当前类型，避免误写入其他字典 */
 function openCreate() {
-  if (!currentType.value) return
+  if (!canCreate.value || !currentType.value) return
   Object.assign(form, {
     dictCode: undefined, dictType: currentType.value.dictType, dictLabel: '', dictValue: '',
     dictSort: 0, cssClass: '', listClass: 'default', isDefault: 'N', status: '0', remark: '',
@@ -113,23 +119,28 @@ function openCreate() {
 
 /** 查询字典数据详情后回填表单 */
 async function openEdit(dictCode = selectedCodes.value[0]) {
-  if (dictCode === undefined) return
-  const { data } = await getDictData(dictCode)
-  if (data.dictType !== currentType.value?.dictType) return
-  Object.assign(form, {
-    dictCode: data.dictCode,
-    dictType: data.dictType,
-    dictLabel: data.dictLabel,
-    dictValue: data.dictValue,
-    dictSort: data.dictSort,
-    cssClass: data.cssClass ?? '',
-    listClass: data.listClass || 'default',
-    isDefault: data.isDefault || 'N',
-    status: data.status,
-    remark: data.remark ?? '',
-  })
-  formRef.value?.clearValidate()
-  dialogVisible.value = true
+  if (dictCode === undefined || !canEdit.value || editing.value) return
+  editing.value = true
+  try {
+    const { data } = await getDictData(dictCode)
+    if (data.dictType !== currentType.value?.dictType) return
+    Object.assign(form, {
+      dictCode: data.dictCode,
+      dictType: data.dictType,
+      dictLabel: data.dictLabel,
+      dictValue: data.dictValue,
+      dictSort: data.dictSort,
+      cssClass: data.cssClass ?? '',
+      listClass: data.listClass || 'default',
+      isDefault: data.isDefault || 'N',
+      status: data.status,
+      remark: data.remark ?? '',
+    })
+    formRef.value?.clearValidate()
+    dialogVisible.value = true
+  } finally {
+    editing.value = false
+  }
 }
 
 /** 维护系统开关时同步刷新本页的状态选项 */
@@ -157,23 +168,34 @@ async function submit() {
 
 /** 删除字典数据，单条和批量共用 */
 async function remove(row?: DictData) {
+  if (!canRemove.value || removing.value) return
   const codes = row ? [row.dictCode] : selectedCodes.value
   if (!codes.length) return
   const tip = row ? `确认删除字典数据“${row.dictLabel}”吗` : `确认删除选中的 ${codes.length} 条字典数据吗`
-  const confirmed = await ElMessageBox.confirm(tip, '删除字典数据', { type: 'warning' }).catch(() => false)
-  if (!confirmed) return
-  await deleteDictData(codes.join(','))
-  ElMessage.success('删除成功')
-  if (codes.length === dataList.value.length && query.pageNum > 1) query.pageNum--
-  await reloadData()
+  removing.value = true
+  try {
+    const confirmed = await ElMessageBox.confirm(tip, '删除字典数据', { type: 'warning' }).catch(() => false)
+    if (!confirmed) return
+    await deleteDictData(codes.join(','))
+    ElMessage.success('删除成功')
+    if (codes.length === dataList.value.length && query.pageNum > 1) query.pageNum--
+    await reloadData()
+  } finally {
+    removing.value = false
+  }
 }
 
 /** 仅导出当前类型下符合筛选条件的字典数据 */
 async function handleExport() {
-  if (!currentType.value) return
+  if (!canExport.value || !currentType.value || exporting.value) return
   const { dictLabel, status } = query
-  const blob = await exportDictData({ dictType: currentType.value.dictType, dictLabel, status })
-  downloadFile(blob, '字典数据.xlsx')
+  exporting.value = true
+  try {
+    const blob = await exportDictData({ dictType: currentType.value.dictType, dictLabel, status })
+    downloadFile(blob, '字典数据.xlsx')
+  } finally {
+    exporting.value = false
+  }
 }
 
 onMounted(async () => {
@@ -212,10 +234,10 @@ onMounted(async () => {
     </el-form>
 
     <div class="toolbar">
-      <el-button v-if="userStore.hasPermission('system:dict:add')" type="primary" :icon="Plus" :disabled="!currentType" @click="openCreate">新增字典数据</el-button>
-      <el-button v-if="canEdit" type="success" :icon="Edit" :disabled="selectedCodes.length !== 1" @click="openEdit()">修改</el-button>
-      <el-button v-if="userStore.hasPermission('system:dict:remove')" type="danger" :icon="Delete" :disabled="!selectedCodes.length" @click="remove()">批量删除</el-button>
-      <el-button v-if="userStore.hasPermission('system:dict:export')" type="warning" :icon="Download" :disabled="!currentType" @click="handleExport">导出</el-button>
+      <el-button v-if="canCreate" type="primary" :icon="Plus" :disabled="!currentType" @click="openCreate">新增字典数据</el-button>
+      <el-button v-if="canEdit" type="success" :icon="Edit" :disabled="selectedCodes.length !== 1 || editing" :loading="editing" @click="openEdit()">修改</el-button>
+      <el-button v-if="canRemove" type="danger" :icon="Delete" :disabled="!selectedCodes.length || removing" :loading="removing" @click="remove()">批量删除</el-button>
+      <el-button v-if="canExport" type="warning" :icon="Download" :disabled="!currentType" :loading="exporting" @click="handleExport">导出</el-button>
       <el-button v-if="router.hasRoute('SystemDict')" :icon="Back" @click="router.push({ name: 'SystemDict' })">返回字典管理</el-button>
     </div>
 
@@ -241,8 +263,8 @@ onMounted(async () => {
       </el-table-column>
       <el-table-column label="操作" width="170" fixed="right">
         <template #default="{ row }">
-          <el-button v-if="canEdit" text type="primary" :icon="Edit" @click="openEdit(row.dictCode)">修改</el-button>
-          <el-button v-if="userStore.hasPermission('system:dict:remove')" text type="danger" :icon="Delete" @click="remove(row)">删除</el-button>
+          <el-button v-if="canEdit" text type="primary" :icon="Edit" :disabled="editing" @click="openEdit(row.dictCode)">修改</el-button>
+          <el-button v-if="canRemove" text type="danger" :icon="Delete" :disabled="removing" @click="remove(row)">删除</el-button>
         </template>
       </el-table-column>
     </el-table>
