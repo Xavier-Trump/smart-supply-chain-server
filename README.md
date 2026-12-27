@@ -15,6 +15,7 @@
 </p>
 
 <p align="center">
+  <a href="#产品预览">产品预览</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="#系统架构">系统架构</a> ·
   <a href="docs/流程设计器使用说明.md">流程设计器</a> ·
@@ -23,6 +24,25 @@
 </p>
 
 以采购申请为例，业务人员可在画布上配置部门审批与金额分支，并为不同节点挂载专属表单。申请提交后，审批人从待办列表进入处理，双方均可直接在流程图上查看当前节点与历次审批意见。系统基于 Go 自研 BPMN 工作流引擎，结合角色、部门与菜单实现细粒度权限管控，并可灵活复用到各类审批场景。
+
+## 产品预览
+
+以下截图来自本地运行的系统，使用示例数据。Mac 窗口和手机外框为模拟效果。
+
+![桌面工作台展示近七天的流程趋势和最新待办，右侧为手机宽度下的登录页](docs/images/workbench.png)
+
+<details>
+<summary>查看采购审批示例 · 流程设计与审批进度</summary>
+
+采购初审后，金额超过 5,000 元的申请进入「财务审批」，其余进入「经理审批」。两个分支通过后都进入「采购下单」。
+
+![流程设计器中按采购金额分支，右侧配置财务审批人](docs/images/workflow-designer.png)
+
+这笔 12,800 元的示例申请已通过财务审批。流程图用橙色标出当前节点，图下方可查看每次审批的耗时和意见。
+
+![采购申请进入下单环节，流转记录展示初审和财务审批意见](docs/images/approval-progress.png)
+
+</details>
 
 ## 核心特性
 
@@ -75,9 +95,38 @@
 
 ## 系统架构
 
-- **浏览器与网关**：Vue 3 负责流程设计、表单渲染和任务办理。开发环境通过 Vite 代理请求，容器部署由 Nginx 托管静态资源并转发 `/dev-api/`。
-- **接口与业务**：Gin 中间件统一校验会话与权限。Handler 层负责参数解析，Service 层处理业务规则与事务，Repository 层通过 GORM 访问 MariaDB。
-- **流程与存储**：工作流引擎解析 BPMN，并结合表单变量计算流转路径。MariaDB 持久化流程定义、实例、待办、历史及业务配置。Redis 托管会话、验证码与业务缓存。
+浏览器向 `/dev-api/` 发出请求。本地开发时由 Vite 代理，完整容器环境由 Nginx 提供静态文件并代理请求。两种入口都会去掉这个前缀，再将请求转发给同一个 Go 服务。
+
+```mermaid
+flowchart TB
+    UI["Vue 3 管理后台<br/>流程设计 · 填单 · 审批"]
+    UI --> Dev["本地开发 · Vite"]
+    UI --> Web["容器部署 · Nginx"]
+    Dev --> Gin
+    Web --> Gin
+
+    subgraph Backend[Go 后端]
+        Gin["Gin 路由与中间件<br/>认证 · 授权 · 操作日志"]
+        Gin --> Handler["Handler · 参数与响应"]
+        Handler --> Service["Service · 业务与事务<br/>用户权限 · 工作流 · 表单"]
+        Service --> BPMN["自研 BPMN 引擎<br/>分支判断 · 审批人解析"]
+        Service --> Repo["Repository<br/>GORM 数据访问"]
+    end
+
+    Repo --> DB[("MariaDB<br/>用户 · 表单 · 流程<br/>任务与审批历史")]
+    Gin -->|读取会话| Redis[("Redis<br/>会话 · 验证码<br/>字典与参数缓存")]
+    Service --> Redis
+
+    classDef web fill:#eaf3ff,stroke:#4879ac,color:#173b60
+    classDef core fill:#e5f5f0,stroke:#268574,color:#114c42
+    classDef data fill:#fff3df,stroke:#bb7b28,color:#66420d
+    class UI,Dev,Web web
+    class Gin,Handler,Service,BPMN,Repo core
+    class DB,Redis data
+    style Backend fill:transparent,stroke:#6f918f
+```
+
+以上面 12,800 元的采购申请为例，初审人点击「审批通过」后，Gin 中间件验证 JWT、从 Redis 读取会话并检查接口权限。任务服务确认当前用户是办理人后，锁定流程实例，调用 BPMN 引擎按金额选中「大额采购」分支并解析财务审批人。系统在同一个 MariaDB 事务中完成初审任务、记录审批意见并创建财务待办。[路由注册](cmd/server/main.go) · [任务办理](internal/service/wf_task_service.go) · [流程推进](internal/service/wf_progress.go)
 
 ## 技术栈
 
