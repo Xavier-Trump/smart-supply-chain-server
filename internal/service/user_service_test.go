@@ -10,6 +10,7 @@ import (
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/model"
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/repository"
 	"github.com/gin-gonic/gin"
+	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
 
@@ -335,6 +336,63 @@ func TestUpdateUser_ExcludesSelf_UniqueCheck(t *testing.T) {
 	}
 }
 
+func TestUpdateUser_PasswordPermission(t *testing.T) {
+	const newPassword = "newpassword"
+	cases := []struct {
+		name        string
+		permissions []string
+		password    string
+		wantErr     error
+		wantUpdate  bool
+	}{
+		{"denied without resetPwd", []string{"system:user:edit"}, newPassword, ErrNoPermission, false},
+		{"allowed by resetPwd", []string{"system:user:resetPwd"}, newPassword, nil, true},
+		{"allowed by wildcard", []string{"*:*:*"}, newPassword, nil, true},
+		{"edit without password", []string{"system:user:edit"}, "", nil, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var updated *model.SysUser
+			repo := &mockUserRepo{
+				getByIDFn: func(userID int64) (*model.SysUser, error) {
+					return &model.SysUser{UserID: 5, UserName: "user", DeptID: ptrInt64(1)}, nil
+				},
+				updateFn: func(user *model.SysUser) error {
+					updated = user
+					return nil
+				},
+			}
+			c, _ := newUserTestContext(&model.LoginUser{
+				UserID: 10, DeptID: ptrInt64(1), Permissions: tc.permissions,
+			})
+			err := NewUserService(repo).UpdateUser(c, &model.UpdateUserBody{
+				UserID:   5,
+				UserName: "user",
+				NickName: "普通用户",
+				Password: tc.password,
+			})
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("expected error %v, got %v", tc.wantErr, err)
+			}
+			if (updated != nil) != tc.wantUpdate {
+				t.Fatalf("expected update=%v, got %v", tc.wantUpdate, updated != nil)
+			}
+			if updated == nil {
+				return
+			}
+			if tc.password == "" {
+				if updated.Password != "" {
+					t.Errorf("empty password edit must preserve password, got %q", updated.Password)
+				}
+				return
+			}
+			if err := bcrypt.CompareHashAndPassword([]byte(updated.Password), []byte(tc.password)); err != nil {
+				t.Errorf("password should be bcrypt hashed: %v", err)
+			}
+		})
+	}
+}
+
 // =============================================================================
 // DeleteUsers 测试
 // =============================================================================
@@ -535,6 +593,42 @@ func TestResetUserPassword_Success(t *testing.T) {
 	}
 	if capturedPwd == "newpassword" {
 		t.Error("password should be bcrypt hashed before saving")
+	}
+}
+
+func TestResetUserPassword_RejectsInvalidPasswordLength(t *testing.T) {
+	cases := []struct {
+		name     string
+		password string
+	}{
+		{name: "empty", password: ""},
+		{name: "too short", password: "abcd"},
+		{name: "too long", password: strings.Repeat("p", 21)},
+		{name: "multibyte too long", password: strings.Repeat("密", 10)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			resetCalled := false
+			repo := &mockUserRepo{
+				getByIDFn: func(userID int64) (*model.SysUser, error) {
+					return &model.SysUser{UserID: 5, UserName: "user", DeptID: ptrInt64(1)}, nil
+				},
+				resetPasswordFn: func(userID int64, newPassword string) error {
+					resetCalled = true
+					return nil
+				},
+			}
+			c, _ := newUserTestContext(&model.LoginUser{
+				UserID: 10, DeptID: ptrInt64(1), Permissions: []string{"system:user:resetPwd"},
+			})
+			err := NewUserService(repo).ResetUserPassword(c, 5, tc.password)
+			if !errors.Is(err, ErrInvalidUserPassword) {
+				t.Errorf("expected ErrInvalidUserPassword, got %v", err)
+			}
+			if resetCalled {
+				t.Error("ResetPassword must not be called when password length is invalid")
+			}
+		})
 	}
 }
 
@@ -760,6 +854,69 @@ func TestImportUsers_UpdateSixColumnsPreservesPasswordAndRemark(t *testing.T) {
 	}
 	if updated.Remark == nil || *updated.Remark != remark {
 		t.Errorf("remark should be preserved, got %v", updated.Remark)
+	}
+}
+
+func TestImportUsers_PasswordUpdatePermission(t *testing.T) {
+	const newPassword = "newpassword"
+	existing := &model.SysUser{
+		UserID: 20, UserName: "existinguser", Password: "old-hash", DeptID: ptrInt64(1),
+	}
+	cases := []struct {
+		name        string
+		permissions []string
+		wantMessage string
+		wantUpdate  bool
+	}{
+		{
+			"denied without resetPwd", []string{"system:user:import", "system:user:edit"},
+			"导入完成，成功 0 条，失败 1 条", false,
+		},
+		{
+			"allowed with resetPwd", []string{"system:user:import", "system:user:edit", "system:user:resetPwd"},
+			"导入完成，成功 1 条，失败 0 条", true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var updated *model.SysUser
+			repo := &mockUserRepo{
+				checkUserNameUniqueFn: func(userName string, excludeUserID int64) (*model.SysUser, error) {
+					if excludeUserID == 0 {
+						return existing, nil
+					}
+					return nil, gorm.ErrRecordNotFound
+				},
+				getByIDFn: func(userID int64) (*model.SysUser, error) {
+					return existing, nil
+				},
+				updateFn: func(user *model.SysUser) error {
+					updated = user
+					return nil
+				},
+			}
+			c, _ := newUserTestContext(&model.LoginUser{
+				UserID: 10, DeptID: ptrInt64(1), Permissions: tc.permissions,
+			})
+			rows := [][]string{
+				{"existinguser", "更新昵称", "", "", "0", "0", newPassword},
+			}
+			msg, err := NewUserService(repo).ImportUsers(c, rows, true)
+			if err != nil {
+				t.Fatalf("ImportUsers failed: %v", err)
+			}
+			if msg != tc.wantMessage {
+				t.Errorf("expected message %q, got %q", tc.wantMessage, msg)
+			}
+			if (updated != nil) != tc.wantUpdate {
+				t.Fatalf("expected update=%v, got %v", tc.wantUpdate, updated != nil)
+			}
+			if updated != nil {
+				if err := bcrypt.CompareHashAndPassword([]byte(updated.Password), []byte(newPassword)); err != nil {
+					t.Errorf("password should be bcrypt hashed: %v", err)
+				}
+			}
+		})
 	}
 }
 
@@ -1014,7 +1171,9 @@ func TestImportUsers_AcceptsLengthBoundaries(t *testing.T) {
 				},
 			}
 			svc := NewUserService(repo)
-			c, _ := newUserTestContext(&model.LoginUser{UserID: 1, UserName: "admin"})
+			c, _ := newUserTestContext(&model.LoginUser{
+				UserID: 1, UserName: "admin", Permissions: []string{"*:*:*"},
+			})
 			rows := [][]string{
 				{tc.userName, "边界有效", "", "", "0", "0", tc.password},
 			}

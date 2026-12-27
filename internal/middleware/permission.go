@@ -24,22 +24,9 @@ func RequirePermission(perms ...string) gin.HandlerFunc {
 			return
 		}
 
-		// 检查是否有通配权限（admin）
-		for _, p := range loginUser.Permissions {
-			if p == "*:*:*" {
-				c.Next()
-				return
-			}
-		}
-
-		// 检查精确匹配
-		for _, required := range perms {
-			for _, p := range loginUser.Permissions {
-				if p == required {
-					c.Next()
-					return
-				}
-			}
+		if loginUser.HasAnyPermission(perms...) {
+			c.Next()
+			return
 		}
 
 		c.AbortWithStatusJSON(http.StatusOK, response.ErrorWithCode(403, "没有访问权限"))

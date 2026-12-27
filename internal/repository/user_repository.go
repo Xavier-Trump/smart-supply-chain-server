@@ -181,7 +181,12 @@ func (r *UserRepo) Insert(user *model.SysUser) error {
 // 通过 Select(cols).Updates(user) 明确指定要更新的列，避免 GORM 跳过空字符串等零值字段
 func (r *UserRepo) Update(user *model.SysUser) error {
 	// 始终更新的列
-	cols := []string{"nick_name", "email", "phonenumber", "sex", "status", "remark", "update_by", "update_time"}
+	cols := []string{"nick_name", "email", "phonenumber", "sex", "remark", "update_by", "update_time"}
+
+	// 兼容省略状态的编辑请求和 Excel 空白单元格，保留数据库当前状态
+	if user.Status != "" {
+		cols = append(cols, "status")
+	}
 
 	// 如果传入的 Password 不为空，追加 password 列
 	if user.Password != "" {

@@ -30,11 +30,11 @@
 
 - **登录与会话**：支持可配置的算术验证码、JWT 鉴权与 Redis 会话托管（支持强制下线）。
 - **防爆破策略**：连续登录失败 5 次自动锁定账号 10 分钟。
-- **细粒度鉴权**：接口声明权限标识（如 `system:user:list`），由中间件结合角色与菜单配置实时校验。
+- **细粒度鉴权**：登录时根据角色和菜单计算权限，写入 Redis 会话。每次请求按会话中的权限校验接口声明的标识（如 `system:user:list`）。调整授权后，用户重新登录即可加载新权限。需要立即收回权限时，可在「在线用户」中强制下线该用户的相关会话。
 
 ### 系统管理
 
-- **用户管理**：支持分页查询、条件检索、增删改、启停、密码重置及 Excel 导入导出。
+- **用户管理**：支持分页查询、条件检索、增删改、启停、密码重置及 Excel 导入导出。新增用户和重置密码时，密码长度均为 5 至 20 字节。
 - **部门管理**：树形组织架构，内置上下级关系防循环校验。
 - **角色管理**：支持菜单授权、部门数据范围控制及已分配/未分配用户维护。
 - **菜单管理**：目录、菜单、按钮三级权限体系，登录后按角色动态生成前端路由。
@@ -229,6 +229,18 @@ Day 20 添加「系统工具 → 代码生成」及预览、下载权限。
 mysql -h 127.0.0.1 -P 3307 -u root -p smart_supply_chain < sql/day20_gen_menu.sql
 ```
 
+首次使用完整 Docker 环境时，空库会自动初始化「重置密码」按钮。手动初始化和已有数据库升级时，在用户管理菜单就绪后按环境选择一条命令执行[重置密码权限脚本](sql/user_reset_pwd_menu.sql)，可重复执行。
+
+```bash
+# 本地开发库
+mysql -h 127.0.0.1 -P 3307 -u root -p smart_supply_chain < sql/user_reset_pwd_menu.sql
+
+# 已有完整 Docker 环境
+docker compose -f compose.full.yml exec -T mariadb sh -c 'MYSQL_PWD="$MARIADB_PASSWORD" mariadb -u"$MARIADB_USER" "$MARIADB_DATABASE"' < sql/user_reset_pwd_menu.sql
+```
+
+在「角色管理」中按需授予「用户管理 → 重置密码」（`system:user:resetPwd`）。用户列表提供独立的重置入口。旧版编辑请求和 Excel 覆盖导入若填写了新密码，也需具备此权限。缺少权限时，编辑请求被拒绝，导入中对应整行计为失败。密码留空时保留原密码。
+
 上述脚本默认将新增菜单授权给超级管理员角色。已登录用户需退出并重新登录，以加载最新菜单和权限。普通角色还需按操作获得相应权限。
 
 | 操作 | 所需权限 |
@@ -317,7 +329,7 @@ cd smart-supply-chain-ui && npm test
 - 业务错误使用导出的哨兵变量（`var ErrXxx = errors.New(...)`），Handler 层通过 `errors.Is` 判断。系统异常统一兜底。
 - 类型转换统一复用 `pkg/utils/conv`。
 - 登录态由中间件注入 `Context`，Service 层通过 `getLoginUser(c)` 获取。
-- 接口注解变更后，执行 `swag init -g cmd/server/main.go` 重新生成接口文档。
+- 路由或接口注解变更后，执行 `go run github.com/swaggo/swag/cmd/swag@v1.16.6 init -g cmd/server/main.go` 重新生成接口文档。运行 `go test ./cmd/server` 核对 Gin 路由与 Swagger 的方法和路径。
 
 ## License
 

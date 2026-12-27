@@ -1,7 +1,7 @@
 // smart-supply-chain-server 智慧供应链管理系统后端服务
 // 基于 Gin + GORM + JWT，提供 RBAC 权限管理、BPMN 工作流引擎、动态表单等功能
 //
-// 启动方式：go run cmd/server/main.go
+// 启动方式：go run ./cmd/server
 //
 // Swagger 文档地址：http://localhost:8080/swagger/index.html
 // 文档由 swag init 从本文件与 handler 的注解自动生成（docs 目录）
@@ -96,6 +96,16 @@ func main() {
 		log.Fatalf("Redis 初始化失败: %v", err)
 	}
 
+	r, jobSvc := newRouter()
+	if err := jobSvc.Start(); err != nil {
+		log.Fatalf("恢复定时任务失败: %v", err)
+	}
+	defer jobSvc.Stop()
+	r.Run(fmt.Sprintf(":%d", config.Cfg.Server.Port))
+}
+
+// newRouter 组装服务和路由，定时任务由 main 启动
+func newRouter() (*gin.Engine, *service.JobService) {
 	// 初始化验证码服务
 	captchaStore := captcha.NewRedisStore(redis.Client)
 	captchaService := captcha.NewService(captchaStore)
@@ -195,9 +205,7 @@ func main() {
 	}
 
 	// 公开路由（无需认证）
-	r.GET("/health", func(c *gin.Context) {
-		c.JSON(http.StatusOK, response.Success(nil))
-	})
+	r.GET("/health", health)
 	r.GET("/captchaImage", captchaHandler.CaptchaImage)
 	r.POST("/login", loginHandler.Login)
 	r.GET("/profile/avatar/:filename", userProfileHandler.AvatarFile)
@@ -410,10 +418,15 @@ func main() {
 	auth.POST("/flowable/form/export", middleware.RequirePermission("flowable:form:export"), formHandler.Export)
 	auth.POST("/flowable/form/addDeployForm", middleware.RequirePermission("flowable:form:add"), deployFormHandler.AddDeployForm)
 
-	// 启动服务
-	if err := jobSvc.Start(); err != nil {
-		log.Fatalf("恢复定时任务失败: %v", err)
-	}
-	defer jobSvc.Stop()
-	r.Run(fmt.Sprintf(":%d", config.Cfg.Server.Port))
+	return r, jobSvc
+}
+
+// health 返回 HTTP 服务状态
+// @Summary 健康检查
+// @Tags 服务状态
+// @Produce json
+// @Success 200 {object} response.Response
+// @Router /health [get]
+func health(c *gin.Context) {
+	c.JSON(http.StatusOK, response.Success(nil))
 }

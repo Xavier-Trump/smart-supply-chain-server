@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/model"
@@ -61,7 +60,7 @@ func (s *LogService) ListOperations(c *gin.Context, page, size int, filter repos
 	if err != nil {
 		return nil, err
 	}
-	detail := slices.Contains(user.Permissions, "*:*:*") || slices.Contains(user.Permissions, "monitor:operlog:query")
+	detail := user.HasAnyPermission("monitor:operlog:query")
 	rows, total, err := s.repo.ListOperations(page, size, filter, detail)
 	if err != nil {
 		return nil, err

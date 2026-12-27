@@ -138,7 +138,7 @@ async function submitImport() {
           :closable="false"
           show-icon
           :title="updateSupport
-            ? '覆盖更新：已存在用户将按表格内容更新，密码留空时不修改密码'
+            ? '更新已有用户时，密码留空可保留原密码。填写新密码需要重置密码权限，否则该行导入失败。'
             : '默认仅导入新用户，已存在的用户计入失败条数'"
         />
       </div>

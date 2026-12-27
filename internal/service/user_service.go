@@ -20,6 +20,9 @@ import (
 // ErrNoPermission 无权限访问的错误哨兵，Handler 层通过 errors.Is 判断
 var ErrNoPermission = errors.New("没有权限访问该用户数据")
 
+// ErrInvalidUserPassword 用户管理写入的密码须满足登录长度要求
+var ErrInvalidUserPassword = errors.New("密码长度必须为 5 至 20 字节")
+
 // ErrUserNameDuplicate 用户名重复的业务错误哨兵
 var ErrUserNameDuplicate = errors.New("登录账号已存在")
 
@@ -152,9 +155,9 @@ func (s *UserService) InsertUser(c *gin.Context, body *model.CreateUserBody) err
 	}
 
 	// 加密密码
-	encryptedPassword, err := bcrypt.GenerateFromPassword([]byte(body.Password), bcrypt.DefaultCost)
+	encryptedPassword, err := hashUserPassword(body.Password)
 	if err != nil {
-		return fmt.Errorf("密码加密失败: %w", err)
+		return err
 	}
 
 	// 构造 SysUser 实体
@@ -165,7 +168,7 @@ func (s *UserService) InsertUser(c *gin.Context, body *model.CreateUserBody) err
 	user := model.SysUser{
 		UserName:    body.UserName,
 		NickName:    body.NickName,
-		Password:    string(encryptedPassword),
+		Password:    encryptedPassword,
 		DeptID:      body.DeptID,
 		Email:       body.Email,
 		Phonenumber: body.Phonenumber,
@@ -191,6 +194,10 @@ func (s *UserService) UpdateUser(c *gin.Context, body *model.UpdateUserBody) err
 	loginUser, err := getLoginUser(c)
 	if err != nil {
 		return err
+	}
+	// 旧版编辑请求与 Excel 覆盖导入均可携带密码，整条记录写入前校验重置权限
+	if body.Password != "" && !loginUser.HasAnyPermission("system:user:resetPwd") {
+		return ErrNoPermission
 	}
 
 	// 查目标用户
@@ -233,11 +240,10 @@ func (s *UserService) UpdateUser(c *gin.Context, body *model.UpdateUserBody) err
 	// 加密密码（如果提供的话）
 	encryptedPassword := ""
 	if body.Password != "" {
-		enc, err := bcrypt.GenerateFromPassword([]byte(body.Password), bcrypt.DefaultCost)
+		encryptedPassword, err = hashUserPassword(body.Password)
 		if err != nil {
-			return fmt.Errorf("密码加密失败: %w", err)
+			return err
 		}
-		encryptedPassword = string(enc)
 	}
 
 	// 构造 SysUser 实体
@@ -332,21 +338,31 @@ func (s *UserService) ResetUserPassword(c *gin.Context, userID int64, newPasswor
 		}
 	}
 
-	// bcrypt 加密新密码
-	encryptedPassword, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+	encryptedPassword, err := hashUserPassword(newPassword)
 	if err != nil {
-		return fmt.Errorf("密码加密失败: %w", err)
+		return err
 	}
 
 	// 设置操作人
 	targetUser.UpdateBy = loginUser.UserName
 
 	// 更新密码
-	if err := s.repo.ResetPassword(userID, string(encryptedPassword)); err != nil {
+	if err := s.repo.ResetPassword(userID, encryptedPassword); err != nil {
 		return fmt.Errorf("重置密码失败: %w", err)
 	}
 
 	return nil
+}
+
+func hashUserPassword(password string) (string, error) {
+	if !validLoginPassword(password) {
+		return "", ErrInvalidUserPassword
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return "", fmt.Errorf("密码加密失败: %w", err)
+	}
+	return string(hash), nil
 }
 
 // UpdateUserStatus 修改用户状态，对标原项目 SysUserServiceImpl.updateUserStatus

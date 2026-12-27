@@ -1,10 +1,16 @@
 package service
 
 import (
+	"reflect"
+	"regexp"
 	"testing"
 	"time"
 
+	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/Xavier-Trump/smart-supply-chain-server/internal/model"
+	"github.com/Xavier-Trump/smart-supply-chain-server/internal/repository"
+	"gorm.io/driver/mysql"
+	"gorm.io/gorm"
 )
 
 // 纯函数测试——不依赖任何外部服务
@@ -125,9 +131,168 @@ func TestCalcDuration(t *testing.T) {
 
 // TestBuildFlowTaskDTO 验证 DTO 转换（核心数据字段）
 func TestBuildFlowTaskDTO(t *testing.T) {
-	// buildFlowTaskDTO 调用了 instRepo/defRepo/userRepo/deptRepo
-	// 这些依赖太深，跳过——留到集成测试覆盖
-	t.Skip("buildFlowTaskDTO 需要 5 个 repo mock，留到集成测试")
+	createdAt := time.Date(2026, time.July, 15, 9, 0, 0, 0, time.UTC)
+	finishedAt := createdAt.Add(2*time.Minute + 30*time.Second)
+	task := &model.Task{
+		ID:                "task_001",
+		ProcessInstanceID: "inst_001",
+		TaskDefinitionKey: "finance_approval",
+		Name:              "财务审批",
+		Assignee:          "202",
+		CreateTime:        &createdAt,
+		EndTime:           &finishedAt,
+	}
+
+	t.Run("完整关联数据映射", func(t *testing.T) {
+		svc, mock := newWfTaskDTOMockService(t)
+		starterDeptID := int64(10)
+		assigneeDeptID := int64(20)
+		instance := model.ProcessInstance{
+			ID:                  task.ProcessInstanceID,
+			ProcessDefinitionID: "proc_def_001",
+			StartUserID:         101,
+		}
+		definition := model.ProcessDefinition{
+			ID:           instance.ProcessDefinitionID,
+			Name:         "采购审批流程",
+			Version:      3,
+			DeploymentID: "deploy_001",
+		}
+		starter := model.SysUser{
+			UserID:   101,
+			DeptID:   &starterDeptID,
+			NickName: "张三",
+		}
+		assignee := model.SysUser{
+			UserID:   202,
+			DeptID:   &assigneeDeptID,
+			NickName: "李四",
+		}
+
+		expectWfTaskDTOProcessInstance(mock, instance)
+		expectWfTaskDTOProcessDefinition(mock, definition)
+		expectWfTaskDTOUser(mock, starter)
+		expectWfTaskDTODept(mock, model.SysDept{DeptID: starterDeptID, DeptName: "采购部"})
+		expectWfTaskDTOUser(mock, assignee)
+		expectWfTaskDTODept(mock, model.SysDept{DeptID: assigneeDeptID, DeptName: "财务部"})
+
+		got := svc.buildFlowTaskDTO(task)
+		want := FlowTaskDTO{
+			TaskID:           task.ID,
+			TaskDefKey:       task.TaskDefinitionKey,
+			TaskName:         task.Name,
+			ProcDefID:        definition.ID,
+			ProcDefName:      definition.Name,
+			ProcDefVersion:   definition.Version,
+			ProcInsID:        task.ProcessInstanceID,
+			DeployID:         definition.DeploymentID,
+			CreateTime:       task.CreateTime,
+			FinishTime:       task.EndTime,
+			Duration:         "2分钟",
+			StartUserID:      "101",
+			StartUserName:    starter.NickName,
+			StartDeptName:    "采购部",
+			AssigneeID:       assignee.UserID,
+			AssigneeName:     assignee.NickName,
+			AssigneeDeptName: "财务部",
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("buildFlowTaskDTO() 不匹配\n got: %+v\nwant: %+v", got, want)
+		}
+	})
+
+	t.Run("部分关联缺失时保留基础字段与可用映射", func(t *testing.T) {
+		svc, mock := newWfTaskDTOMockService(t)
+		instance := model.ProcessInstance{
+			ID:                  task.ProcessInstanceID,
+			ProcessDefinitionID: "proc_def_001",
+			StartUserID:         101,
+		}
+
+		expectWfTaskDTOProcessInstance(mock, instance)
+		mock.ExpectQuery(regexp.QuoteMeta("SELECT * FROM `wf_process_definition` WHERE id = ? ORDER BY `wf_process_definition`.`id` LIMIT ?")).
+			WithArgs(instance.ProcessDefinitionID, 1).
+			WillReturnError(gorm.ErrRecordNotFound)
+		expectWfTaskDTOUser(mock, model.SysUser{UserID: instance.StartUserID, NickName: "张三"})
+		mock.ExpectQuery(regexp.QuoteMeta("SELECT * FROM `sys_user` WHERE user_id = ? AND del_flag = ? ORDER BY `sys_user`.`user_id` LIMIT ?")).
+			WithArgs(int64(202), "0", 1).
+			WillReturnError(gorm.ErrRecordNotFound)
+
+		got := svc.buildFlowTaskDTO(task)
+		want := FlowTaskDTO{
+			TaskID:        task.ID,
+			TaskDefKey:    task.TaskDefinitionKey,
+			TaskName:      task.Name,
+			ProcDefID:     instance.ProcessDefinitionID,
+			ProcInsID:     task.ProcessInstanceID,
+			CreateTime:    task.CreateTime,
+			FinishTime:    task.EndTime,
+			Duration:      "2分钟",
+			StartUserID:   "101",
+			StartUserName: "张三",
+			AssigneeID:    202,
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("buildFlowTaskDTO() 不匹配\n got: %+v\nwant: %+v", got, want)
+		}
+	})
+}
+
+func newWfTaskDTOMockService(t *testing.T) (*WfTaskService, sqlmock.Sqlmock) {
+	t.Helper()
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatalf("创建 sqlmock 失败: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := mock.ExpectationsWereMet(); err != nil {
+			t.Errorf("sqlmock 期望未全部命中: %v", err)
+		}
+	})
+	t.Cleanup(func() {
+		_ = db.Close()
+	})
+
+	gormDB, err := gorm.Open(mysql.New(mysql.Config{Conn: db, SkipInitializeWithVersion: true}), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("创建 gorm 连接失败: %v", err)
+	}
+	return NewWfTaskService(
+		nil,
+		repository.NewWfInstanceRepo(gormDB),
+		repository.NewWfDefinitionRepo(gormDB),
+		repository.NewUserRepo(gormDB),
+		repository.NewDeptRepo(gormDB),
+		nil,
+	), mock
+}
+
+func expectWfTaskDTOProcessInstance(mock sqlmock.Sqlmock, instance model.ProcessInstance) {
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT * FROM `wf_process_instance` WHERE id = ? ORDER BY `wf_process_instance`.`id` LIMIT ?")).
+		WithArgs(instance.ID, 1).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "proc_def_id", "start_user_id"}).
+			AddRow(instance.ID, instance.ProcessDefinitionID, instance.StartUserID))
+}
+
+func expectWfTaskDTOProcessDefinition(mock sqlmock.Sqlmock, definition model.ProcessDefinition) {
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT * FROM `wf_process_definition` WHERE id = ? ORDER BY `wf_process_definition`.`id` LIMIT ?")).
+		WithArgs(definition.ID, 1).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "version", "deployment_id"}).
+			AddRow(definition.ID, definition.Name, definition.Version, definition.DeploymentID))
+}
+
+func expectWfTaskDTOUser(mock sqlmock.Sqlmock, user model.SysUser) {
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT * FROM `sys_user` WHERE user_id = ? AND del_flag = ? ORDER BY `sys_user`.`user_id` LIMIT ?")).
+		WithArgs(user.UserID, "0", 1).
+		WillReturnRows(sqlmock.NewRows([]string{"user_id", "dept_id", "nick_name"}).
+			AddRow(user.UserID, user.DeptID, user.NickName))
+}
+
+func expectWfTaskDTODept(mock sqlmock.Sqlmock, dept model.SysDept) {
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT * FROM `sys_dept` WHERE dept_id = ? AND del_flag = ? ORDER BY `sys_dept`.`dept_id` LIMIT ?")).
+		WithArgs(dept.DeptID, "0", 1).
+		WillReturnRows(sqlmock.NewRows([]string{"dept_id", "dept_name"}).
+			AddRow(dept.DeptID, dept.DeptName))
 }
 
 // TestRejectTask_FirstNode 验证首节点驳回报错

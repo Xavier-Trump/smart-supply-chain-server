@@ -29,6 +29,21 @@ func NewUserHandler(userSvc *service.UserService) *UserHandler {
 }
 
 // List 处理用户列表查询请求，对标原项目 SysUserController.list()
+// @Summary 分页查询用户列表
+// @Description 按用户名称、手机号码模糊搜索，按状态和部门编号精确过滤，可按创建时间范围筛选并分页返回
+// @Tags 用户管理
+// @Produce json
+// @Param userName query string false "用户名称（模糊搜索）"
+// @Param status query string false "状态 0正常 1停用"
+// @Param phonenumber query string false "手机号码（模糊搜索）"
+// @Param deptId query int false "部门编号"
+// @Param beginTime query string false "创建时间起始日期 YYYY-MM-DD"
+// @Param endTime query string false "创建时间结束日期 YYYY-MM-DD"
+// @Param pageNum query int false "页码" default(1)
+// @Param pageSize query int false "每页条数" default(10)
+// @Success 200 {object} response.PageResult{rows=[]model.SysUser} "查询成功"
+// @Router /system/user/list [get]
+// @Security BearerAuth
 func (h *UserHandler) List(c *gin.Context) {
 	// 解析分页参数
 	pageNum, err := conv.ParseInt(c.Query("pageNum"), 1)
@@ -92,6 +107,15 @@ func (h *UserHandler) List(c *gin.Context) {
 
 // GetInfo 处理用户详情查询请求，对标原项目 SysUserController.getInfo()
 // 路由 GET /system/user/{userId} 或 GET /system/user/
+// @Summary 查询用户详情
+// @Description 返回结构固定包含 user、roles、posts，当前 roles 和 posts 均为空数组。传入 userId 时返回用户详情，缺省 userId 时用于新增页面初始化且 user 为 null
+// @Tags 用户管理
+// @Produce json
+// @Param userId path int true "用户编号"
+// @Success 200 {object} response.Response{data=object{user=model.SysUser,roles=[]string,posts=[]string}} "查询成功"
+// @Router /system/user/{userId} [get]
+// @Router /system/user/ [get]
+// @Security BearerAuth
 func (h *UserHandler) GetInfo(c *gin.Context) {
 	userIDStr := c.Param("userId")
 
@@ -132,6 +156,15 @@ func (h *UserHandler) GetInfo(c *gin.Context) {
 
 // Add 处理新增用户请求，对标原项目 SysUserController.add()
 // 路由 POST /system/user
+// @Summary 新增用户
+// @Description 新增用户，userName、nickName、password 必填，密码长度为 5 至 20 字节
+// @Tags 用户管理
+// @Accept json
+// @Produce json
+// @Param body body model.CreateUserBody true "新增用户请求体"
+// @Success 200 {object} response.Response "操作成功"
+// @Router /system/user [post]
+// @Security BearerAuth
 func (h *UserHandler) Add(c *gin.Context) {
 	var body model.CreateUserBody
 	if err := c.ShouldBindJSON(&body); err != nil {
@@ -141,7 +174,7 @@ func (h *UserHandler) Add(c *gin.Context) {
 
 	err := h.userSvc.InsertUser(c, &body)
 	if err != nil {
-		if errors.Is(err, service.ErrUserNameDuplicate) {
+		if errors.Is(err, service.ErrUserNameDuplicate) || errors.Is(err, service.ErrInvalidUserPassword) {
 			c.JSON(http.StatusOK, response.Error(err.Error()))
 			return
 		}
@@ -163,6 +196,15 @@ func (h *UserHandler) Add(c *gin.Context) {
 
 // Edit 处理编辑用户请求，对标原项目 SysUserController.edit()
 // 路由 PUT /system/user
+// @Summary 编辑用户
+// @Description 编辑用户资料，password 为空表示不修改密码。传入非空 password 时还需额外具备 system:user:resetPwd 权限
+// @Tags 用户管理
+// @Accept json
+// @Produce json
+// @Param body body model.UpdateUserBody true "编辑用户请求体"
+// @Success 200 {object} response.Response "操作成功"
+// @Router /system/user [put]
+// @Security BearerAuth
 func (h *UserHandler) Edit(c *gin.Context) {
 	var body model.UpdateUserBody
 	if err := c.ShouldBindJSON(&body); err != nil {
@@ -172,7 +214,7 @@ func (h *UserHandler) Edit(c *gin.Context) {
 
 	err := h.userSvc.UpdateUser(c, &body)
 	if err != nil {
-		if errors.Is(err, service.ErrCannotEditAdmin) {
+		if errors.Is(err, service.ErrCannotEditAdmin) || errors.Is(err, service.ErrInvalidUserPassword) {
 			c.JSON(http.StatusOK, response.Error(err.Error()))
 			return
 		}
@@ -202,6 +244,14 @@ func (h *UserHandler) Edit(c *gin.Context) {
 
 // Remove 处理逻辑删除用户请求，对标原项目 SysUserController.remove()
 // 路由 DELETE /system/user/:userIds，userIds 为逗号分隔的多个用户ID
+// @Summary 删除用户
+// @Description 按用户编号逻辑删除用户，多个编号用逗号分隔。不能删除当前登录用户和超级管理员
+// @Tags 用户管理
+// @Produce json
+// @Param userIds path string true "用户编号，多个用逗号分隔"
+// @Success 200 {object} response.Response "操作成功"
+// @Router /system/user/{userIds} [delete]
+// @Security BearerAuth
 func (h *UserHandler) Remove(c *gin.Context) {
 	userIDsStr := c.Param("userIds")
 
@@ -250,6 +300,15 @@ func (h *UserHandler) Remove(c *gin.Context) {
 
 // ResetPwd 处理密码重置请求，对标原项目 SysUserController.resetPwd()
 // 路由 PUT /system/user/resetPwd
+// @Summary 重置用户密码
+// @Description 需要 system:user:resetPwd 权限，新密码长度为 5 至 20 字节
+// @Tags 用户管理
+// @Accept json
+// @Produce json
+// @Param body body model.ResetPwdBody true "重置密码请求体"
+// @Success 200 {object} response.Response "操作成功"
+// @Router /system/user/resetPwd [put]
+// @Security BearerAuth
 func (h *UserHandler) ResetPwd(c *gin.Context) {
 	var body model.ResetPwdBody
 	if err := c.ShouldBindJSON(&body); err != nil {
@@ -259,7 +318,7 @@ func (h *UserHandler) ResetPwd(c *gin.Context) {
 
 	err := h.userSvc.ResetUserPassword(c, body.UserID, body.Password)
 	if err != nil {
-		if errors.Is(err, service.ErrCannotEditAdmin) {
+		if errors.Is(err, service.ErrCannotEditAdmin) || errors.Is(err, service.ErrInvalidUserPassword) {
 			c.JSON(http.StatusOK, response.Error(err.Error()))
 			return
 		}
@@ -277,6 +336,15 @@ func (h *UserHandler) ResetPwd(c *gin.Context) {
 
 // ChangeStatus 处理状态修改请求，对标原项目 SysUserController.changeStatus()
 // 路由 PUT /system/user/changeStatus
+// @Summary 修改用户状态
+// @Description 修改指定用户的启用状态
+// @Tags 用户管理
+// @Accept json
+// @Produce json
+// @Param body body model.ChangeStatusBody true "修改用户状态请求体"
+// @Success 200 {object} response.Response "操作成功"
+// @Router /system/user/changeStatus [put]
+// @Security BearerAuth
 func (h *UserHandler) ChangeStatus(c *gin.Context) {
 	var body model.ChangeStatusBody
 	if err := c.ShouldBindJSON(&body); err != nil {
@@ -304,6 +372,19 @@ func (h *UserHandler) ChangeStatus(c *gin.Context) {
 
 // Export 处理用户数据导出请求，对标原项目 SysUserController.export()
 // 路由 POST /system/user/export
+// @Summary 导出用户数据
+// @Description 按筛选条件导出全部用户为 Excel 文件
+// @Tags 用户管理
+// @Produce application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+// @Param userName query string false "用户名称（模糊搜索）"
+// @Param status query string false "状态 0正常 1停用"
+// @Param phonenumber query string false "手机号码（模糊搜索）"
+// @Param deptId query int false "部门编号"
+// @Param beginTime query string false "创建时间起始日期 YYYY-MM-DD"
+// @Param endTime query string false "创建时间结束日期 YYYY-MM-DD"
+// @Success 200 {file} file "用户数据.xlsx"
+// @Router /system/user/export [post]
+// @Security BearerAuth
 func (h *UserHandler) Export(c *gin.Context) {
 	// 解析过滤条件（跟 List 一样的参数，但不需要 pageNum/pageSize）
 	filter := repository.UserFilter{
@@ -357,6 +438,16 @@ func (h *UserHandler) Export(c *gin.Context) {
 
 // ImportData 处理用户数据导入请求，对标原项目 SysUserController.importData()
 // 路由 POST /system/user/importData
+// @Summary 导入用户数据
+// @Description 上传用户 Excel 文件导入用户。updateSupport 为 true 时覆盖已存在用户，覆盖时如密码列非空还需额外具备 system:user:resetPwd 权限
+// @Tags 用户管理
+// @Accept multipart/form-data
+// @Produce json
+// @Param file formData file true "用户数据 Excel 文件"
+// @Param updateSupport formData bool false "是否覆盖已存在用户，true 为覆盖"
+// @Success 200 {object} response.Response "导入成功，msg 为导入结果统计"
+// @Router /system/user/importData [post]
+// @Security BearerAuth
 func (h *UserHandler) ImportData(c *gin.Context) {
 	// 接收上传的 Excel 文件
 	file, err := c.FormFile("file")
@@ -411,6 +502,13 @@ func (h *UserHandler) ImportData(c *gin.Context) {
 
 // ImportTemplate 处理导入模板下载请求，对标原项目 SysUserController.importTemplate()
 // 路由 POST /system/user/importTemplate
+// @Summary 下载用户导入模板
+// @Description 生成并下载仅含表头的用户数据导入 Excel 模板
+// @Tags 用户管理
+// @Produce application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+// @Success 200 {file} file "用户导入模板.xlsx"
+// @Router /system/user/importTemplate [post]
+// @Security BearerAuth
 func (h *UserHandler) ImportTemplate(c *gin.Context) {
 	// 构建模板表头（仅含用户可填写的字段）
 	headers := []string{"用户名称", "昵称", "邮箱", "手机号码", "性别", "状态", "密码"}

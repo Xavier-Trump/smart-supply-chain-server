@@ -17,6 +17,10 @@ export function updateUser(data: Record<string, unknown>) {
   return apiRequest<ApiResponse<null>>({ method: 'put', url: '/system/user', data })
 }
 
+export function resetUserPwd(userId: number, password: string) {
+  return apiRequest<ApiResponse<null>>({ method: 'put', url: '/system/user/resetPwd', data: { userId, password } })
+}
+
 export function deleteUser(userId: number) {
   return apiRequest<ApiResponse<null>>({ method: 'delete', url: `/system/user/${userId}` })
 }

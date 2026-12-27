@@ -22,6 +22,13 @@ func NewProfileHandler(menuSvc *service.MenuService, userRepo *repository.UserRe
 }
 
 // GetInfo 返回当前登录用户的资料、角色和权限
+// @Summary 获取当前登录用户信息
+// @Description 返回当前登录用户的编号、用户名称、昵称、头像、角色标识和权限标识
+// @Tags 认证
+// @Produce json
+// @Success 200 {object} response.Response{data=object{user=object{userId=int64,userName=string,nickName=string,avatar=string},roles=[]string,permissions=[]string}} "查询成功"
+// @Router /getInfo [get]
+// @Security BearerAuth
 func (h *ProfileHandler) GetInfo(c *gin.Context) {
 	loginUser, ok := c.Get("loginUser")
 	if !ok {
@@ -53,6 +60,13 @@ func (h *ProfileHandler) GetInfo(c *gin.Context) {
 }
 
 // GetRouters 返回当前登录用户可访问的菜单树
+// @Summary 获取当前用户路由菜单
+// @Description 返回当前登录用户可访问的菜单树，供前端生成动态路由
+// @Tags 认证
+// @Produce json
+// @Success 200 {object} response.Response{data=[]model.SysMenu} "查询成功"
+// @Router /getRouters [get]
+// @Security BearerAuth
 func (h *ProfileHandler) GetRouters(c *gin.Context) {
 	loginUser, ok := c.Get("loginUser")
 	if !ok {

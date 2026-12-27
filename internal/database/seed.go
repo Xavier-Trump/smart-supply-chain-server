@@ -36,6 +36,7 @@ func SeedEmpty(db *gorm.DB, password string) error {
 			"day4_dev_seed.sql", "day12_form_menu.sql", "day13_dept_menu.sql", "day13_post_menu.sql",
 			"day13_dict_menu.sql", "day13_dict_seed.sql", "day13_system_menu.sql", "day14_flow_menu.sql",
 			"day14_catalog_menu.sql", "day18_excel_menu.sql", "day19_monitor_menu.sql", "day20_gen_menu.sql",
+			"user_reset_pwd_menu.sql",
 		}
 		for _, name := range scripts {
 			script, err := os.ReadFile("sql/" + name)

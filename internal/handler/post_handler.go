@@ -28,6 +28,18 @@ func NewPostHandler(postSvc *service.PostService) *PostHandler {
 }
 
 // List 处理岗位列表查询请求，对标原项目 SysPostController.list()
+// @Summary 分页查询岗位列表
+// @Description 按岗位编码、岗位名称模糊搜索，按状态精确过滤并分页返回岗位列表，需要 system:post:list 权限
+// @Tags 岗位管理
+// @Produce json
+// @Param postCode query string false "岗位编码，模糊匹配"
+// @Param postName query string false "岗位名称，模糊匹配"
+// @Param status query string false "状态 0正常 1停用"
+// @Param pageNum query int false "页码" default(1)
+// @Param pageSize query int false "每页条数" default(10)
+// @Success 200 {object} response.PageResult{rows=[]model.SysPost} "查询成功"
+// @Router /system/post/list [get]
+// @Security BearerAuth
 func (h *PostHandler) List(c *gin.Context) {
 	pageNum, err := conv.ParseInt(c.Query("pageNum"), 1)
 	if err != nil {
@@ -57,6 +69,13 @@ func (h *PostHandler) List(c *gin.Context) {
 }
 
 // OptionSelect 返回岗位下拉选项，对标原项目 SysPostController.optionselect()
+// @Summary 获取岗位下拉选项
+// @Description 不分页返回全部岗位，按显示顺序升序排列，供选择岗位等场景使用
+// @Tags 岗位管理
+// @Produce json
+// @Success 200 {object} response.Response{data=[]model.SysPost} "查询成功"
+// @Router /system/post/optionselect [get]
+// @Security BearerAuth
 func (h *PostHandler) OptionSelect(c *gin.Context) {
 	posts, err := h.postSvc.GetAllPosts()
 	if err != nil {
@@ -68,6 +87,14 @@ func (h *PostHandler) OptionSelect(c *gin.Context) {
 }
 
 // GetInfo 返回岗位详情，对标原项目 SysPostController.getInfo()
+// @Summary 查询岗位详情
+// @Description 按岗位ID查询岗位详情，需要 system:post:query 权限
+// @Tags 岗位管理
+// @Produce json
+// @Param postId path int true "岗位ID"
+// @Success 200 {object} response.Response{data=model.SysPost} "查询成功"
+// @Router /system/post/{postId} [get]
+// @Security BearerAuth
 func (h *PostHandler) GetInfo(c *gin.Context) {
 	postID, err := conv.ParseInt64(c.Param("postId"), 0)
 	if err != nil {
@@ -86,6 +113,15 @@ func (h *PostHandler) GetInfo(c *gin.Context) {
 }
 
 // Add 处理新增岗位请求，对标原项目 SysPostController.add()
+// @Summary 新增岗位
+// @Description 新增岗位，岗位编码和岗位名称不可重复，需要 system:post:add 权限
+// @Tags 岗位管理
+// @Accept json
+// @Produce json
+// @Param body body model.CreatePostBody true "新增岗位请求体"
+// @Success 200 {object} response.Response "操作成功"
+// @Router /system/post [post]
+// @Security BearerAuth
 func (h *PostHandler) Add(c *gin.Context) {
 	var body model.CreatePostBody
 	if err := c.ShouldBindJSON(&body); err != nil {
@@ -112,6 +148,15 @@ func (h *PostHandler) Add(c *gin.Context) {
 }
 
 // Edit 处理编辑岗位请求，对标原项目 SysPostController.edit()
+// @Summary 修改岗位
+// @Description 修改岗位信息，岗位编码和岗位名称不可与其他岗位重复，需要 system:post:edit 权限
+// @Tags 岗位管理
+// @Accept json
+// @Produce json
+// @Param body body model.UpdatePostBody true "修改岗位请求体"
+// @Success 200 {object} response.Response "操作成功"
+// @Router /system/post [put]
+// @Security BearerAuth
 func (h *PostHandler) Edit(c *gin.Context) {
 	var body model.UpdatePostBody
 	if err := c.ShouldBindJSON(&body); err != nil {
@@ -138,6 +183,14 @@ func (h *PostHandler) Edit(c *gin.Context) {
 }
 
 // Remove 处理物理删除岗位请求，对标原项目 SysPostController.remove()
+// @Summary 删除岗位
+// @Description 按岗位ID批量删除岗位，多个ID用逗号分隔，已分配用户的岗位不允许删除，需要 system:post:remove 权限
+// @Tags 岗位管理
+// @Produce json
+// @Param postIds path string true "岗位ID，多个用逗号分隔"
+// @Success 200 {object} response.Response "删除成功"
+// @Router /system/post/{postIds} [delete]
+// @Security BearerAuth
 func (h *PostHandler) Remove(c *gin.Context) {
 	postIDsStr := c.Param("postIds")
 
@@ -175,6 +228,16 @@ func (h *PostHandler) Remove(c *gin.Context) {
 }
 
 // Export 处理岗位数据导出请求，对标原项目 SysPostController.export()
+// @Summary 导出岗位
+// @Description 按岗位编码、岗位名称和状态筛选并导出所有匹配岗位为 Excel 文件，需要 system:post:export 权限
+// @Tags 岗位管理
+// @Produce application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+// @Param postCode query string false "岗位编码，模糊匹配"
+// @Param postName query string false "岗位名称，模糊匹配"
+// @Param status query string false "状态 0正常 1停用"
+// @Success 200 {file} file "岗位数据.xlsx"
+// @Router /system/post/export [post]
+// @Security BearerAuth
 func (h *PostHandler) Export(c *gin.Context) {
 	filter := repository.PostFilter{
 		PostCode: c.Query("postCode"),

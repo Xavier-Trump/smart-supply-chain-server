@@ -24,6 +24,15 @@ func NewMenuHandler(menuSvc *service.MenuService) *MenuHandler {
 }
 
 // List 返回菜单列表（树形），对标原项目 SysMenuController.list()
+// @Summary 查询菜单列表
+// @Description 按菜单名称模糊搜索、菜单状态精确过滤，返回树形菜单列表，需要 system:menu:list 权限
+// @Tags 菜单管理
+// @Produce json
+// @Param menuName query string false "菜单名称，模糊匹配"
+// @Param status query string false "菜单状态 0正常 1停用"
+// @Success 200 {object} response.Response{data=[]model.SysMenu} "查询成功"
+// @Router /system/menu/list [get]
+// @Security BearerAuth
 func (h *MenuHandler) List(c *gin.Context) {
 	filter := repository.MenuFilter{
 		MenuName: c.Query("menuName"),
@@ -41,6 +50,15 @@ func (h *MenuHandler) List(c *gin.Context) {
 }
 
 // TreeSelect 返回菜单下拉树，对标原项目 SysMenuController.treeselect()
+// @Summary 获取菜单下拉树
+// @Description 按菜单名称模糊搜索、菜单状态精确过滤，返回菜单下拉树，供上级菜单选择等场景使用
+// @Tags 菜单管理
+// @Produce json
+// @Param menuName query string false "菜单名称，模糊匹配"
+// @Param status query string false "菜单状态 0正常 1停用"
+// @Success 200 {object} response.Response{data=[]service.TreeSelect} "查询成功"
+// @Router /system/menu/treeselect [get]
+// @Security BearerAuth
 func (h *MenuHandler) TreeSelect(c *gin.Context) {
 	filter := repository.MenuFilter{
 		MenuName: c.Query("menuName"),
@@ -58,6 +76,14 @@ func (h *MenuHandler) TreeSelect(c *gin.Context) {
 }
 
 // GetInfo 返回菜单详情，对标原项目 SysMenuController.getInfo()
+// @Summary 查询菜单详情
+// @Description 按菜单ID查询菜单详情，需要 system:menu:query 权限
+// @Tags 菜单管理
+// @Produce json
+// @Param menuId path int true "菜单ID"
+// @Success 200 {object} response.Response{data=model.SysMenu} "查询成功"
+// @Router /system/menu/{menuId} [get]
+// @Security BearerAuth
 func (h *MenuHandler) GetInfo(c *gin.Context) {
 	menuID, err := conv.ParseInt64(c.Param("menuId"), 0)
 	if err != nil {
@@ -76,6 +102,14 @@ func (h *MenuHandler) GetInfo(c *gin.Context) {
 }
 
 // RoleMenuTreeSelect 返回角色菜单树（已勾选的菜单ID + 全部菜单树），对标原项目 roleMenuTreeselect
+// @Summary 查询角色菜单树
+// @Description 按角色ID返回已关联的菜单ID集合（checkedKeys）及完整菜单下拉树（menus），需要 system:role:query 权限
+// @Tags 菜单管理
+// @Produce json
+// @Param roleId path int true "角色ID"
+// @Success 200 {object} response.Response{data=object{checkedKeys=[]int64,menus=[]service.TreeSelect}} "查询成功"
+// @Router /system/menu/roleMenuTreeselect/{roleId} [get]
+// @Security BearerAuth
 func (h *MenuHandler) RoleMenuTreeSelect(c *gin.Context) {
 	roleID, err := conv.ParseInt64(c.Param("roleId"), 0)
 	if err != nil {
@@ -98,6 +132,15 @@ func (h *MenuHandler) RoleMenuTreeSelect(c *gin.Context) {
 }
 
 // Add 处理新增菜单请求，对标原项目 SysMenuController.add()
+// @Summary 新增菜单
+// @Description 新增菜单，同级菜单名称不可重复，isFrame 为 0（外链）时 path 必须以 http(s):// 开头，需要 system:menu:add 权限
+// @Tags 菜单管理
+// @Accept json
+// @Produce json
+// @Param body body model.CreateMenuBody true "新增菜单请求体"
+// @Success 200 {object} response.Response "操作成功"
+// @Router /system/menu [post]
+// @Security BearerAuth
 func (h *MenuHandler) Add(c *gin.Context) {
 	var body model.CreateMenuBody
 	if err := c.ShouldBindJSON(&body); err != nil {
@@ -124,6 +167,15 @@ func (h *MenuHandler) Add(c *gin.Context) {
 }
 
 // Edit 处理编辑菜单请求，对标原项目 SysMenuController.edit()
+// @Summary 修改菜单
+// @Description 修改菜单信息，上级菜单不能选择自己，同级菜单名称不可重复，isFrame 为 0（外链）时 path 必须以 http(s):// 开头，需要 system:menu:edit 权限
+// @Tags 菜单管理
+// @Accept json
+// @Produce json
+// @Param body body model.UpdateMenuBody true "修改菜单请求体"
+// @Success 200 {object} response.Response "操作成功"
+// @Router /system/menu [put]
+// @Security BearerAuth
 func (h *MenuHandler) Edit(c *gin.Context) {
 	var body model.UpdateMenuBody
 	if err := c.ShouldBindJSON(&body); err != nil {
@@ -154,6 +206,14 @@ func (h *MenuHandler) Edit(c *gin.Context) {
 }
 
 // Remove 处理物理删除菜单请求，对标原项目 SysMenuController.remove()
+// @Summary 删除菜单
+// @Description 按菜单ID物理删除菜单，存在子菜单或已分配角色时不允许删除，需要 system:menu:remove 权限
+// @Tags 菜单管理
+// @Produce json
+// @Param menuId path int true "菜单ID"
+// @Success 200 {object} response.Response "删除成功"
+// @Router /system/menu/{menuId} [delete]
+// @Security BearerAuth
 func (h *MenuHandler) Remove(c *gin.Context) {
 	menuID, err := conv.ParseInt64(c.Param("menuId"), 0)
 	if err != nil {

@@ -1,5 +1,7 @@
 package model
 
+import "slices"
+
 // RoleInfo 存储在 LoginUser 中的角色核心信息，对标 SysRole.data_scope 数据权限
 type RoleInfo struct {
 	RoleID    int64  `json:"roleId"`    // 角色ID
@@ -28,4 +30,17 @@ type LoginUser struct {
 // IsAdmin 判断是否为超级管理员
 func (u *LoginUser) IsAdmin() bool {
 	return u.UserID == 1
+}
+
+// HasAnyPermission 按登录会话中的通配权限或任一精确权限判断
+func (u *LoginUser) HasAnyPermission(required ...string) bool {
+	if slices.Contains(u.Permissions, "*:*:*") {
+		return true
+	}
+	for _, permission := range required {
+		if slices.Contains(u.Permissions, permission) {
+			return true
+		}
+	}
+	return false
 }

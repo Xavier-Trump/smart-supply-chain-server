@@ -1,5 +1,5 @@
 import { createApp } from 'vue'
-import ElementPlus from 'element-plus'
+import { provideGlobalConfig } from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import 'element-plus/dist/index.css'
 import './style.css'
@@ -47,4 +47,6 @@ router.beforeEach(async (to) => {
   }
 })
 
-createApp(App).use(pinia).use(router).use(ElementPlus, { locale: zhCn }).mount('#app')
+const app = createApp(App)
+provideGlobalConfig({ locale: zhCn }, app, true)
+app.use(pinia).use(router).mount('#app')
