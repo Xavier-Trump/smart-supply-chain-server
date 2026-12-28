@@ -1,0 +1,65 @@
+{
+  "bgm": "Cat Walk — Arulo — Mixkit Stock Music Free License",
+  "source_beat0_sec": 0.7084993589965698,
+  "beat_period_sec": 0.4615577666524465,
+  "excerpt_source_beat": 37,
+  "bgm_start_from_frame": 535,
+  "bgm_start_from_sec": 17.833333,
+  "measured_output_audio_lag_samples": 2032,
+  "measured_output_audio_lag_sec": 0.042333,
+  "measured_output_audio_lag_frames": 1.27,
+  "bgm_correlation_coefficient": 0.9535,
+  "max_abs_cut_error_frames": 0.7084,
+  "pass_le_1f": true,
+  "pass_le_3f": true,
+  "cut_alignment": [
+    {
+      "beat": 0,
+      "cut_frame": 0,
+      "measured_beat_frame": -0.1459,
+      "error_frames": 0.1459
+    },
+    {
+      "beat": 14,
+      "cut_frame": 193,
+      "measured_beat_frame": 193.7084,
+      "error_frames": -0.7084
+    },
+    {
+      "beat": 26,
+      "cut_frame": 360,
+      "measured_beat_frame": 359.8692,
+      "error_frames": 0.1308
+    },
+    {
+      "beat": 41,
+      "cut_frame": 567,
+      "measured_beat_frame": 567.5702,
+      "error_frames": -0.5702
+    },
+    {
+      "beat": 57,
+      "cut_frame": 789,
+      "measured_beat_frame": 789.1179,
+      "error_frames": -0.1179
+    },
+    {
+      "beat": 73,
+      "cut_frame": 1010,
+      "measured_beat_frame": 1010.6656,
+      "error_frames": -0.6656
+    },
+    {
+      "beat": 91,
+      "cut_frame": 1260,
+      "measured_beat_frame": 1259.9068,
+      "error_frames": 0.0932
+    }
+  ],
+  "output_beat_track_check": {
+    "tempo_scalar_bpm": 130.814,
+    "fitted_bpm": 129.997,
+    "fitted_t0_sec": 0.4562,
+    "beats_detected": 89
+  }
+}

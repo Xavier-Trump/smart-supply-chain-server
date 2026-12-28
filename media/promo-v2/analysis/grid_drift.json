@@ -1,0 +1,26 @@
+{
+  "candidate_periods": {
+    "half": {
+      "period_sec": 0.23077888332622326,
+      "grid_points": 534,
+      "match_within_15ms": 0.8539,
+      "mean_abs_ms": 171.44
+    },
+    "one": {
+      "period_sec": 0.4615577666524465,
+      "grid_points": 267,
+      "match_within_15ms": 0.8876,
+      "mean_abs_ms": 162.74
+    },
+    "double": {
+      "period_sec": 0.923115533304893,
+      "grid_points": 133,
+      "match_within_15ms": 0.8271,
+      "mean_abs_ms": 142.74
+    }
+  },
+  "chosen": "one",
+  "reason": "1x is the fitted beat grid from tightness=400 beat tracking; its least-squares residual is below half a 30fps frame.",
+  "picture_origin_frame": 534,
+  "fps": 30
+}

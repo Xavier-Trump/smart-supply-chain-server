@@ -45,14 +45,13 @@
 
 ### 产品宣传片
 
-智慧供应链管理系统产品宣传片含带原创 BGM 与无 BGM 两个版本，成片及质检证据归档在 [GitHub Releases](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/tag/promo-2026.12.29)，仓库只保留轻量源码。
+当前推荐 **V2 静默配乐版**：42 秒、无旁白、House 配乐驱动，成片与质检证据归档在 [GitHub Release · promo-v2-2026.12.29](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/tag/promo-v2-2026.12.29)。
 
-- 成片：[带 BGM 版](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/download/promo-2026.12.29/promo.mp4) · [无 BGM 版](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/download/promo-2026.12.29/promo-nobgm.mp4)
-- 字幕与设计：[配音字幕](media/promo/docs/voiceover.srt) · [设计规范](media/promo/docs/DESIGN_SPEC.md)
-- 质检记录：[QA 报告](media/promo/docs/QA_REPORT.md) · [终检修复记录](media/promo/docs/final-review.md) · [证据包](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/download/promo-2026.12.29/promo-qa-evidence.zip)
-- 生成与核验脚本：[scripts](media/promo/scripts)
+- V2 成片：[带 BGM 版](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/download/promo-v2-2026.12.29/promo.mp4) · [无 BGM 版](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/download/promo-v2-2026.12.29/promo-nobgm.mp4)
+- V2 文档与证据：[设计规范](media/promo-v2/docs/DESIGN_SPEC.md) · [QA 报告](media/promo-v2/docs/QA_REPORT.md) · [修复后独立复核](media/promo-v2/docs/final-review.md) · [QA 证据包](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/download/promo-v2-2026.12.29/promo-v2-qa-evidence.zip)
+- V2 源码与脚本：[media/promo-v2](media/promo-v2) · [本地说明](media/promo-v2/README.md)
 
-仓库不保留视频工程的 `node_modules`、生成音频与渲染成片；本地重渲步骤见 [宣传片工程说明](media/promo/README.md)。
+原 V1 配音版保留在 [GitHub Release · promo-2026.12.29](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/tag/promo-2026.12.29) 与 [media/promo](media/promo)。仓库只保留轻量源码与制作资产，不提交 `node_modules/`、`build/`、`out/` 成片及渲染缓存。
 
 ## 核心特性
 
@@ -171,7 +170,9 @@ flowchart TB
 │   ├── response/               统一响应封装
 │   └── utils/                  工具函数与类型转换
 ├── docs/                       接口文档、使用说明与 reports/ 历史测试报告
-├── media/promo/                产品宣传片源码、脚本与质检记录
+├── media/
+│   ├── promo/                  V1 配音版宣传片源码与文档
+│   └── promo-v2/               V2 静默配乐版宣传片源码、脚本与质检记录
 ├── sql/                        按数字前缀排序的初始化脚本
 ├── smart-supply-chain-ui/      Vue 3 前端工程
 ├── docker-compose.yml          MariaDB + Redis 开发环境

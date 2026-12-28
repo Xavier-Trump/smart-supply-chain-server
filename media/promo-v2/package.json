@@ -1,0 +1,23 @@
+{
+  "name": "smart-supply-chain-promo-v2",
+  "version": "2.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "remotion studio src/index.ts",
+    "bundle": "remotion bundle src/index.ts --out-dir=build",
+    "render": "remotion render build SupplyChainPromoV2 out/promo.mp4 --concurrency=4 --crf=18 --audio-bitrate=320k",
+    "render:nobgm": "remotion render build SupplyChainPromoV2 out/promo-nobgm.mp4 --props=props-nobgm.json --concurrency=4 --crf=18 --audio-bitrate=320k",
+    "still": "remotion still build SupplyChainPromoV2",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.484",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
+    "remotion": "4.0.484"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.17",
+    "typescript": "6.0.3"
+  }
+}

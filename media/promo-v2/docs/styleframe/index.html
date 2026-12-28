@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=1920, initial-scale=1" />
+  <title>智慧供应链 V2 · Styleframes</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: #111; }
+    body { font-family: "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; }
+    .frame {
+      width: 1920px; height: 1080px; position: relative; overflow: hidden;
+      margin: 0 0 80px 0;
+    }
+    .dark {
+      color: #fff;
+      background:
+        radial-gradient(780px 640px at 72% 40%, rgba(31, 193, 164, .23), transparent 70%),
+        radial-gradient(620px 480px at 8% 92%, rgba(247, 183, 66, .11), transparent 72%),
+        linear-gradient(145deg, #0d3535 0%, #082728 55%, #061d1e 100%);
+    }
+    .grid {
+      position: absolute; inset: 0; opacity: .22;
+      background-image:
+        linear-gradient(rgba(176, 226, 216, .16) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(176, 226, 216, .16) 1px, transparent 1px);
+      background-size: 68px 68px;
+      -webkit-mask-image: radial-gradient(ellipse 80% 78% at 54% 48%, #000 20%, transparent 90%);
+      mask-image: radial-gradient(ellipse 80% 78% at 54% 48%, #000 20%, transparent 90%);
+    }
+    .vignette { position: absolute; inset: 0; box-shadow: inset 0 0 160px rgba(0, 9, 10, .62); }
+    .brand-lockup { position: absolute; left: 82px; top: 58px; display: flex; align-items: center; gap: 16px; }
+    .brand-tile {
+      width: 62px; height: 62px; border-radius: 18px; display: grid; place-items: center;
+      background: linear-gradient(145deg, #ffd657, #f2ae23);
+      box-shadow: 0 12px 28px rgba(0, 10, 11, .3), inset 0 2px 0 rgba(255, 255, 255, .55);
+    }
+    .brand-tile img { width: 48px; height: 48px; }
+    .brand-name { font-size: 28px; font-weight: 760; letter-spacing: .08em; }
+    .top-meta {
+      position: absolute; right: 84px; top: 68px; font-family: Bahnschrift, sans-serif;
+      font-size: 21px; letter-spacing: .24em; color: rgba(195, 231, 224, .62);
+    }
+    .hero-copy { position: absolute; left: 98px; top: 294px; width: 760px; }
+    .eyebrow {
+      font-family: Bahnschrift, sans-serif; font-size: 25px; font-weight: 650;
+      letter-spacing: .22em; color: #63d8c4; margin-bottom: 28px;
+    }
+    h1 { margin: 0; font-size: 96px; line-height: 1.13; letter-spacing: -.04em; font-weight: 850; }
+    h1 em { font-style: normal; color: #6ee0cc; }
+    .hero-sub { margin-top: 30px; font-size: 31px; line-height: 1.55; color: #b8d5cf; letter-spacing: .02em; }
+    .chips { margin-top: 38px; display: flex; gap: 14px; }
+    .chip {
+      padding: 13px 23px; border-radius: 999px; font-size: 24px; font-weight: 650;
+      color: #d7efea; background: rgba(255, 255, 255, .065); border: 1.5px solid rgba(158, 223, 211, .22);
+    }
+    .hero-shot {
+      position: absolute; left: 920px; top: 206px; width: 900px; border-radius: 24px; overflow: hidden;
+      border: 2px solid rgba(255, 255, 255, .26);
+      box-shadow: 0 42px 120px rgba(0, 10, 12, .62), 0 0 0 1px rgba(255, 255, 255, .08);
+      transform: perspective(1800px) rotateY(-8deg) rotateX(2.5deg);
+      transform-origin: 50% 50%;
+    }
+    .hero-shot img { width: 100%; display: block; }
+    .hero-glow {
+      position: absolute; left: 1180px; top: 240px; width: 500px; height: 330px; border-radius: 50%;
+      background: rgba(121, 244, 220, .22); filter: blur(75px);
+    }
+    .light {
+      color: #123b3a;
+      background:
+        radial-gradient(760px 560px at 86% 16%, rgba(43, 190, 167, .14), transparent 70%),
+        radial-gradient(680px 500px at 8% 92%, rgba(242, 160, 62, .09), transparent 70%),
+        linear-gradient(145deg, #f7fbfa 0%, #edf6f3 100%);
+    }
+    .light .light-grid {
+      position: absolute; inset: 0; opacity: .5;
+      background-image: radial-gradient(rgba(28, 111, 100, .18) 1.2px, transparent 1.4px);
+      background-size: 38px 38px;
+      -webkit-mask-image: linear-gradient(180deg, #000, transparent 82%);
+      mask-image: linear-gradient(180deg, #000, transparent 82%);
+    }
+    .light .brand-name { color: #143f3d; }
+    .light .top-meta { color: rgba(37, 91, 86, .58); }
+    .light-head { position: absolute; left: 96px; top: 158px; }
+    .light-head .eyebrow { color: #168372; margin-bottom: 18px; }
+    .light-head h2 { margin: 0; font-size: 76px; line-height: 1.12; letter-spacing: -.045em; }
+    .light-head h2 em { font-style: normal; color: #168372; }
+    .light-head p { margin: 20px 0 0; font-size: 28px; color: #587b76; }
+    .modules { position: absolute; left: 96px; right: 96px; top: 386px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px; }
+    .module {
+      height: 600px; padding: 26px 26px; border-radius: 24px; background: rgba(255, 255, 255, .9);
+      border: 1.5px solid rgba(25, 91, 83, .13); box-shadow: 0 24px 56px rgba(22, 79, 71, .1);
+      position: relative; overflow: hidden;
+    }
+    .module::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 8px; background: var(--c); }
+    .module.sel { border: 2.5px solid #21a38d; box-shadow: 0 25px 58px rgba(17, 124, 108, .18), 0 0 0 5px rgba(33, 163, 141, .08); }
+    .m-head { display: flex; align-items: baseline; justify-content: space-between; border-bottom: 1.5px solid #dbeae6; padding-bottom: 18px; }
+    .m-name { font-size: 36px; font-weight: 820; letter-spacing: -.02em; }
+    .m-count { font-family: Bahnschrift, sans-serif; font-size: 32px; color: var(--c); font-weight: 700; }
+    .m-list { list-style: none; padding: 0; margin: 20px 0 0; display: grid; gap: 11px; }
+    .m-list li { display: flex; align-items: center; gap: 14px; height: 50px; padding: 0 14px; border-radius: 13px; font-size: 30px; font-weight: 620; }
+    .m-list li span:first-child { font-family: Bahnschrift, sans-serif; color: #8ca9a4; font-size: 23px; font-weight: 600; }
+    .m-list li.hot { color: #0d6c61; background: #dff5ef; box-shadow: inset 0 0 0 2px #2bb39c; }
+    .m-list li.hot span:first-child { color: #168372; }
+    .outro-orb { position: absolute; left: 520px; top: 148px; width: 880px; height: 680px; border-radius: 50%; background: radial-gradient(ellipse, rgba(36, 195, 168, .22), transparent 68%); }
+    .outro-ring { position: absolute; left: 560px; top: 210px; width: 800px; height: 540px; border-radius: 50%; border: 1.5px solid rgba(123, 225, 207, .26); transform: rotate(-9deg); }
+    .center-brand { position: absolute; left: 0; right: 0; top: 186px; display: flex; flex-direction: column; align-items: center; }
+    .logo-badge {
+      width: 132px; height: 132px; border-radius: 38px; display: grid; place-items: center;
+      background: linear-gradient(145deg, #ffd85c, #f2ae23);
+      box-shadow: 0 28px 74px rgba(0, 8, 10, .5), 0 0 0 1px rgba(255, 231, 148, .35), 0 0 80px rgba(247, 190, 54, .22);
+    }
+    .logo-badge img { width: 104px; height: 104px; }
+    .outro-word { margin-top: 30px; font-size: 114px; line-height: 1; font-weight: 880; letter-spacing: -.045em; text-shadow: 0 10px 32px rgba(0, 8, 10, .38); }
+    .outro-en { margin-top: 16px; font-family: Bahnschrift, sans-serif; font-size: 22px; letter-spacing: .3em; color: #8bdccc; }
+    .outro-tag { margin-top: 28px; font-size: 40px; font-weight: 720; letter-spacing: .06em; }
+    .outro-cta {
+      margin-top: 32px; padding: 15px 30px; border-radius: 999px; font-family: Bahnschrift, sans-serif;
+      font-size: 29px; color: #f2fffc; background: rgba(19, 124, 111, .78); border: 1.5px solid rgba(111, 228, 207, .65);
+      box-shadow: 0 0 34px rgba(36, 195, 168, .28);
+    }
+    .outro-by { margin-top: 26px; font-family: Bahnschrift, sans-serif; font-size: 20px; letter-spacing: .28em; color: rgba(189, 225, 218, .56); }
+    .orbit-card {
+      position: absolute; width: 390px; border-radius: 18px; overflow: hidden; border: 1.5px solid rgba(255, 255, 255, .38);
+      box-shadow: 0 28px 65px rgba(0, 9, 10, .54);
+    }
+    .orbit-card img { width: 100%; display: block; }
+    .orbit-card.one { left: 76px; top: 158px; transform: rotate(-7deg); }
+    .orbit-card.two { right: 68px; top: 148px; transform: rotate(6deg); }
+    .orbit-card.three { left: 92px; bottom: 112px; transform: rotate(4deg); width: 360px; }
+    .orbit-card.four { right: 82px; bottom: 122px; transform: rotate(-5deg); width: 370px; }
+    .mini-pill {
+      position: absolute; padding: 11px 20px; border-radius: 999px; background: rgba(9, 42, 42, .82);
+      border: 1.5px solid rgba(119, 223, 206, .32); color: #d8f2ed; font-size: 23px; font-weight: 650;
+      box-shadow: 0 15px 32px rgba(0, 8, 10, .34);
+    }
+  </style>
+</head>
+<body>
+  <section class="frame dark" id="frame-opening">
+    <div class="grid"></div><div class="hero-glow"></div>
+    <div class="brand-lockup"><div class="brand-tile"><img src="../../public/textures/live/brand-logo.svg" /></div><div class="brand-name">智慧供应链</div></div>
+    <div class="top-meta">SMART SUPPLY CHAIN · PRODUCT FILM</div>
+    <div class="hero-copy">
+      <div class="eyebrow">WORKBENCH · 流程工作台</div>
+      <h1>让每一笔采购<br/><em>都有迹可循。</em></h1>
+      <div class="hero-sub">从申请发起到并行审批，<br/>进度与记录全程可视。</div>
+      <div class="chips"><div class="chip">工作台</div><div class="chip">流程定义</div><div class="chip">并行审批</div><div class="chip">数据可视</div></div>
+    </div>
+    <div class="hero-shot"><img src="../../public/textures/live/dashboard-flow.png" /></div>
+    <div class="vignette"></div>
+  </section>
+
+  <section class="frame light" id="frame-functions">
+    <div class="light-grid"></div>
+    <div class="brand-lockup"><div class="brand-tile"><img src="../../public/textures/live/brand-logo.svg" /></div><div class="brand-name">智慧供应链</div></div>
+    <div class="top-meta">FUNCTION MAP · 4 × 24</div>
+    <div class="light-head">
+      <div class="eyebrow">FUNCTION MAP · 功能全景</div>
+      <h2><em>4</em> 大模块 · <em>24</em> 个功能入口</h2>
+      <p>从权限管理、系统监控，到代码生成与流程管理，全部一步直达。</p>
+    </div>
+    <div class="modules" id="modules"></div>
+    <div class="vignette" style="box-shadow: inset 0 0 120px rgba(29, 102, 92, .06)"></div>
+  </section>
+
+  <section class="frame dark" id="frame-outro">
+    <div class="grid"></div><div class="outro-orb"></div><div class="outro-ring"></div>
+    <div class="orbit-card one"><img src="../../public/textures/live/dashboard-flow.png" /></div>
+    <div class="orbit-card two"><img src="../../public/textures/live/flow-diagram.png" /></div>
+    <div class="orbit-card three"><img src="../../public/textures/live/dashboard-system.png" /></div>
+    <div class="orbit-card four"><img src="../../public/textures/live/dashboard-monitor.png" /></div>
+    <div class="mini-pill" style="left:172px; top:520px">工作台</div>
+    <div class="mini-pill" style="left:206px; top:584px">流程定义</div>
+    <div class="mini-pill" style="left:150px; top:648px">并行审批</div>
+    <div class="mini-pill" style="right:154px; top:520px">4 大模块</div>
+    <div class="mini-pill" style="right:196px; top:584px">24 个入口</div>
+    <div class="mini-pill" style="right:144px; top:648px">可视追踪</div>
+    <div class="center-brand">
+      <div class="logo-badge"><img src="../../public/textures/live/brand-logo.svg" /></div>
+      <div class="outro-word">智慧供应链</div>
+      <div class="outro-en">SMART SUPPLY CHAIN MANAGEMENT SYSTEM</div>
+      <div class="outro-tag">让审批进度一目了然。</div>
+      <div class="outro-cta">github.com/Xavier-Trump/smart-supply-chain-server ↗</div>
+      <div class="outro-by">PRODUCT BY TRUMP X.</div>
+    </div>
+    <div class="vignette"></div>
+  </section>
+
+  <script>
+    const groups = [
+      { name: "系统管理", color: "#168372", items: ["用户管理","角色管理","菜单管理","部门管理","岗位管理","字典管理","参数设置","通知公告"] },
+      { name: "系统监控", color: "#23818c", items: ["在线用户","操作日志","登录日志","服务器监控","缓存管理","定时任务","任务日志"] },
+      { name: "系统工具", color: "#b77a21", items: ["代码生成"] },
+      { name: "流程管理", color: "#e27c31", items: ["表单管理","流程定义","发起流程","我的待办","我的已办","我发起的","流程表达式","流程监听器"], selected: true }
+    ];
+    const root = document.getElementById("modules");
+    let idx = 1;
+    for (const g of groups) {
+      const n = g.name === "系统监控" ? 7 : g.name === "系统工具" ? 1 : 8;
+      const lis = g.items.map((x, i) => `<li class="${g.selected && x === "流程定义" ? "hot" : ""}"><span>${String(n === 8 ? i + 1 : (g.name === "系统监控" ? i + 9 : 16)).padStart(2,"0")}</span><span>${x}</span></li>`).join("");
+      root.innerHTML += `<article class="module ${g.selected ? "sel" : ""}" style="--c:${g.color}"><div class="m-head"><div class="m-name">${g.name}</div><div class="m-count">${g.items.length}</div></div><ul class="m-list">${lis}</ul></article>`;
+      idx++;
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,334 @@
+{
+  "track": "Cat Walk",
+  "artist": "Arulo",
+  "license": "Mixkit Stock Music Free License",
+  "duration_sec": 123.990385,
+  "tempo_scalar_bpm": 129.1992,
+  "bpm": 129.9946,
+  "period_sec": 0.4615577666524465,
+  "beat0_sec": 0.7084993589965698,
+  "residual_ms": {
+    "max": 9.17,
+    "mean": 3.26
+  },
+  "excerpt": {
+    "source_beat_start": 37,
+    "source_beat_end": 128,
+    "beats": 91,
+    "start_sec": 17.786137,
+    "end_sec": 59.787893,
+    "duration_sec": 42.001757
+  },
+  "rms_2s": [
+    {
+      "start_sec": 0,
+      "end_sec": 2,
+      "rms": 0.040169
+    },
+    {
+      "start_sec": 2,
+      "end_sec": 4,
+      "rms": 0.031642
+    },
+    {
+      "start_sec": 4,
+      "end_sec": 6,
+      "rms": 0.047001
+    },
+    {
+      "start_sec": 6,
+      "end_sec": 8,
+      "rms": 0.037853
+    },
+    {
+      "start_sec": 8,
+      "end_sec": 10,
+      "rms": 0.035656
+    },
+    {
+      "start_sec": 10,
+      "end_sec": 12,
+      "rms": 0.030341
+    },
+    {
+      "start_sec": 12,
+      "end_sec": 14,
+      "rms": 0.040279
+    },
+    {
+      "start_sec": 14,
+      "end_sec": 16,
+      "rms": 0.078416
+    },
+    {
+      "start_sec": 16,
+      "end_sec": 18,
+      "rms": 0.087302
+    },
+    {
+      "start_sec": 18,
+      "end_sec": 20,
+      "rms": 0.111393
+    },
+    {
+      "start_sec": 20,
+      "end_sec": 22,
+      "rms": 0.102086
+    },
+    {
+      "start_sec": 22,
+      "end_sec": 24,
+      "rms": 0.098062
+    },
+    {
+      "start_sec": 24,
+      "end_sec": 26,
+      "rms": 0.105352
+    },
+    {
+      "start_sec": 26,
+      "end_sec": 28,
+      "rms": 0.102758
+    },
+    {
+      "start_sec": 28,
+      "end_sec": 30,
+      "rms": 0.134271
+    },
+    {
+      "start_sec": 30,
+      "end_sec": 32,
+      "rms": 0.240891
+    },
+    {
+      "start_sec": 32,
+      "end_sec": 34,
+      "rms": 0.219601
+    },
+    {
+      "start_sec": 34,
+      "end_sec": 36,
+      "rms": 0.219598
+    },
+    {
+      "start_sec": 36,
+      "end_sec": 38,
+      "rms": 0.250054
+    },
+    {
+      "start_sec": 38,
+      "end_sec": 40,
+      "rms": 0.218361
+    },
+    {
+      "start_sec": 40,
+      "end_sec": 42,
+      "rms": 0.217325
+    },
+    {
+      "start_sec": 42,
+      "end_sec": 44,
+      "rms": 0.247861
+    },
+    {
+      "start_sec": 44,
+      "end_sec": 46,
+      "rms": 0.106462
+    },
+    {
+      "start_sec": 46,
+      "end_sec": 48,
+      "rms": 0.204148
+    },
+    {
+      "start_sec": 48,
+      "end_sec": 50,
+      "rms": 0.23601
+    },
+    {
+      "start_sec": 50,
+      "end_sec": 52,
+      "rms": 0.230368
+    },
+    {
+      "start_sec": 52,
+      "end_sec": 54,
+      "rms": 0.223243
+    },
+    {
+      "start_sec": 54,
+      "end_sec": 56,
+      "rms": 0.236006
+    },
+    {
+      "start_sec": 56,
+      "end_sec": 58,
+      "rms": 0.226136
+    },
+    {
+      "start_sec": 58,
+      "end_sec": 60,
+      "rms": 0.164459
+    },
+    {
+      "start_sec": 60,
+      "end_sec": 62,
+      "rms": 0.096676
+    },
+    {
+      "start_sec": 62,
+      "end_sec": 64,
+      "rms": 0.087993
+    },
+    {
+      "start_sec": 64,
+      "end_sec": 66,
+      "rms": 0.096383
+    },
+    {
+      "start_sec": 66,
+      "end_sec": 68,
+      "rms": 0.081246
+    },
+    {
+      "start_sec": 68,
+      "end_sec": 70,
+      "rms": 0.095999
+    },
+    {
+      "start_sec": 70,
+      "end_sec": 72,
+      "rms": 0.087701
+    },
+    {
+      "start_sec": 72,
+      "end_sec": 74,
+      "rms": 0.101212
+    },
+    {
+      "start_sec": 74,
+      "end_sec": 76,
+      "rms": 0.102843
+    },
+    {
+      "start_sec": 76,
+      "end_sec": 78,
+      "rms": 0.11504
+    },
+    {
+      "start_sec": 78,
+      "end_sec": 80,
+      "rms": 0.10107
+    },
+    {
+      "start_sec": 80,
+      "end_sec": 82,
+      "rms": 0.109038
+    },
+    {
+      "start_sec": 82,
+      "end_sec": 84,
+      "rms": 0.111035
+    },
+    {
+      "start_sec": 84,
+      "end_sec": 86,
+      "rms": 0.100781
+    },
+    {
+      "start_sec": 86,
+      "end_sec": 88,
+      "rms": 0.097452
+    },
+    {
+      "start_sec": 88,
+      "end_sec": 90,
+      "rms": 0.205243
+    },
+    {
+      "start_sec": 90,
+      "end_sec": 92,
+      "rms": 0.24487
+    },
+    {
+      "start_sec": 92,
+      "end_sec": 94,
+      "rms": 0.226303
+    },
+    {
+      "start_sec": 94,
+      "end_sec": 96,
+      "rms": 0.236242
+    },
+    {
+      "start_sec": 96,
+      "end_sec": 98,
+      "rms": 0.252045
+    },
+    {
+      "start_sec": 98,
+      "end_sec": 100,
+      "rms": 0.225054
+    },
+    {
+      "start_sec": 100,
+      "end_sec": 102,
+      "rms": 0.233523
+    },
+    {
+      "start_sec": 102,
+      "end_sec": 104,
+      "rms": 0.219397
+    },
+    {
+      "start_sec": 104,
+      "end_sec": 106,
+      "rms": 0.164063
+    },
+    {
+      "start_sec": 106,
+      "end_sec": 108,
+      "rms": 0.227656
+    },
+    {
+      "start_sec": 108,
+      "end_sec": 110,
+      "rms": 0.259771
+    },
+    {
+      "start_sec": 110,
+      "end_sec": 112,
+      "rms": 0.212889
+    },
+    {
+      "start_sec": 112,
+      "end_sec": 114,
+      "rms": 0.102444
+    },
+    {
+      "start_sec": 114,
+      "end_sec": 116,
+      "rms": 0.044451
+    },
+    {
+      "start_sec": 116,
+      "end_sec": 118,
+      "rms": 0.01081
+    },
+    {
+      "start_sec": 118,
+      "end_sec": 120,
+      "rms": 2.7e-05
+    },
+    {
+      "start_sec": 120,
+      "end_sec": 122,
+      "rms": 0.0
+    },
+    {
+      "start_sec": 122,
+      "end_sec": 124,
+      "rms": 0.0
+    }
+  ]
+}
