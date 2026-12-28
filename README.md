@@ -16,6 +16,7 @@
 
 <p align="center">
   <a href="#产品预览">产品预览</a> ·
+  <a href="#产品宣传片">产品宣传片</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="#系统架构">系统架构</a> ·
   <a href="docs/流程设计器使用说明.md">流程设计器</a> ·
@@ -41,6 +42,17 @@
 ![采购申请进入下单环节，流转记录展示初审和财务审批意见](docs/images/approval-progress.png)
 
 </details>
+
+### 产品宣传片
+
+智慧供应链管理系统产品宣传片含带原创 BGM 与无 BGM 两个版本，成片及质检证据归档在 [GitHub Releases](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/tag/promo-2026.12.29)，仓库只保留轻量源码。
+
+- 成片：[带 BGM 版](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/download/promo-2026.12.29/promo.mp4) · [无 BGM 版](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/download/promo-2026.12.29/promo-nobgm.mp4)
+- 字幕与设计：[配音字幕](media/promo/docs/voiceover.srt) · [设计规范](media/promo/docs/DESIGN_SPEC.md)
+- 质检记录：[QA 报告](media/promo/docs/QA_REPORT.md) · [终检修复记录](media/promo/docs/final-review.md) · [证据包](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/download/promo-2026.12.29/promo-qa-evidence.zip)
+- 生成与核验脚本：[scripts](media/promo/scripts)
+
+仓库不保留视频工程的 `node_modules`、生成音频与渲染成片；本地重渲步骤见 [宣传片工程说明](media/promo/README.md)。
 
 ## 核心特性
 
@@ -158,8 +170,9 @@ flowchart TB
 │   ├── excel/                  Excel 导入导出
 │   ├── response/               统一响应封装
 │   └── utils/                  工具函数与类型转换
-├── docs/                       接口文档、使用说明与分阶段测试报告
-├── sql/                        初始化脚本（RBAC、表单和系统菜单、字典数据）
+├── docs/                       接口文档、使用说明与 reports/ 历史测试报告
+├── media/promo/                产品宣传片源码、脚本与质检记录
+├── sql/                        按数字前缀排序的初始化脚本
 ├── smart-supply-chain-ui/      Vue 3 前端工程
 ├── docker-compose.yml          MariaDB + Redis 开发环境
 └── compose.full.yml            包含后端与 Nginx 的完整运行环境
@@ -232,58 +245,22 @@ go run ./cmd/server
 
 #### 4. 导入种子数据
 
-新环境请按下面的顺序执行全部脚本。已有环境请先启动一次新版后端完成建表，再补充缺少的脚本。
-
-先执行基础脚本，初始化开发管理员、角色、菜单树及动态表单菜单。
+新环境按文件名顺序执行 `sql/[0-9][0-9][0-9]_*.sql`，三位数字前缀即依赖顺序；已有环境先启动一次新版后端完成建表，再只补执行缺少编号的脚本。编号分组覆盖基础数据与系统菜单（001–007）、流程菜单（008–009）、导出权限（010）、监控（011）、代码生成（012）和重置密码（013）。
 
 ```bash
-mysql -h 127.0.0.1 -P 3307 -u root -p smart_supply_chain < sql/day4_dev_seed.sql
-mysql -h 127.0.0.1 -P 3307 -u root -p smart_supply_chain < sql/day12_form_menu.sql
+for f in sql/[0-9][0-9][0-9]_*.sql; do
+  mysql -h 127.0.0.1 -P 3307 -u root -p smart_supply_chain < "$f"
+done
 ```
 
-在已有表单菜单的基础上，执行 Day 13 脚本，补充部门、岗位、字典和系统管理菜单及字典数据。
-
-```bash
-mysql -h 127.0.0.1 -P 3307 -u root -p smart_supply_chain < sql/day13_dept_menu.sql
-mysql -h 127.0.0.1 -P 3307 -u root -p smart_supply_chain < sql/day13_post_menu.sql
-mysql -h 127.0.0.1 -P 3307 -u root -p smart_supply_chain < sql/day13_dict_menu.sql
-mysql -h 127.0.0.1 -P 3307 -u root -p smart_supply_chain < sql/day13_dict_seed.sql
-mysql -h 127.0.0.1 -P 3307 -u root -p smart_supply_chain < sql/day13_system_menu.sql
-```
-
-Day 14 依赖 Day 12 的流程管理目录及 Day 13 的状态字典。确认后端已创建 `sys_expression` 和 `sys_listener` 表后，依次导入流程、表达式与监听器菜单及字典。
-
-```bash
-mysql -h 127.0.0.1 -P 3307 -u root -p smart_supply_chain < sql/day14_flow_menu.sql
-mysql -h 127.0.0.1 -P 3307 -u root -p smart_supply_chain < sql/day14_catalog_menu.sql
-```
-
-Day 18 在系统管理菜单下补充用户导入、用户导出和角色导出权限。字典类型、字典数据与流程表单导出沿用已有权限。
-
-```bash
-mysql -h 127.0.0.1 -P 3307 -u root -p smart_supply_chain < sql/day18_excel_menu.sql
-```
-
-Day 19 在「系统监控」下新增服务器监控、缓存管理、定时任务和任务日志。新版后端启动时会创建 `sys_job` 和 `sys_job_log` 表。执行以下命令补充菜单与按钮权限。
-
-```bash
-mysql -h 127.0.0.1 -P 3307 -u root -p smart_supply_chain < sql/day19_monitor_menu.sql
-```
-
-Day 20 添加「系统工具 → 代码生成」及预览、下载权限。
-
-```bash
-mysql -h 127.0.0.1 -P 3307 -u root -p smart_supply_chain < sql/day20_gen_menu.sql
-```
-
-首次使用完整 Docker 环境时，空库会自动初始化「重置密码」按钮。手动初始化和已有数据库升级时，在用户管理菜单就绪后按环境选择一条命令执行[重置密码权限脚本](sql/user_reset_pwd_menu.sql)，可重复执行。
+首次使用完整 Docker 环境时，空库会自动初始化「重置密码」按钮。手动初始化和已有数据库升级时，在用户管理菜单就绪后按环境选择一条命令执行[重置密码权限脚本](sql/013_user_reset_pwd_menu.sql)，可重复执行。
 
 ```bash
 # 本地开发库
-mysql -h 127.0.0.1 -P 3307 -u root -p smart_supply_chain < sql/user_reset_pwd_menu.sql
+mysql -h 127.0.0.1 -P 3307 -u root -p smart_supply_chain < sql/013_user_reset_pwd_menu.sql
 
 # 已有完整 Docker 环境
-docker compose -f compose.full.yml exec -T mariadb sh -c 'MYSQL_PWD="$MARIADB_PASSWORD" mariadb -u"$MARIADB_USER" "$MARIADB_DATABASE"' < sql/user_reset_pwd_menu.sql
+docker compose -f compose.full.yml exec -T mariadb sh -c 'MYSQL_PWD="$MARIADB_PASSWORD" mariadb -u"$MARIADB_USER" "$MARIADB_DATABASE"' < sql/013_user_reset_pwd_menu.sql
 ```
 
 在「角色管理」中按需授予「用户管理 → 重置密码」（`system:user:resetPwd`）。用户列表提供独立的重置入口。旧版编辑请求和 Excel 覆盖导入若填写了新密码，也需具备此权限。缺少权限时，编辑请求被拒绝，导入中对应整行计为失败。密码留空时保留原密码。
@@ -361,22 +338,26 @@ Vite 已配置将 `/dev-api` 代理至 `http://localhost:8080`，本地开发无
 ## 测试
 
 ```bash
-# 后端单元测试
+# 后端测试（默认不依赖本地数据库）
 go test ./...
+
+# 真实数据库集成测试（需先准备本地 MariaDB 与 config/config.yaml）
+go test -tags=integration ./internal/repository -run TestList
 
 # 前端单元测试
 cd smart-supply-chain-ui && npm test
 ```
 
-后端测试覆盖 BPMN 解析、审批流转、系统管理、日志、会话和鉴权。`internal/repository` 的集成测试需要按上述步骤准备好本地数据库和配置。
+后端测试覆盖 BPMN 解析、审批流转、系统管理、日志、会话和鉴权。`internal/repository` 的真实数据库集成测试使用 `integration` 构建标签，按上述步骤准备好本地数据库和配置后单独运行。
 
 ## 开发约定
 
 - 注释使用中文，代码标识符统一使用英文。
-- 业务错误使用导出的哨兵变量（`var ErrXxx = errors.New(...)`），Handler 层通过 `errors.Is` 判断。系统异常统一兜底。
-- 类型转换统一复用 `pkg/utils/conv`。
+- 可识别的业务错误优先使用导出的哨兵变量（`var ErrXxx = errors.New(...)`），Handler 层通过 `errors.Is` 映射；流程操作等需直接返回业务文本的场景可保留 `errors.New`，系统异常统一兜底。
+- 允许空值输入的数值字符串解析优先使用 `pkg/utils/conv`；展示格式化和简单类型转换可直接使用 `strconv`。
 - 登录态由中间件注入 `Context`，Service 层通过 `getLoginUser(c)` 获取。
 - 路由或接口注解变更后，执行 `go run github.com/swaggo/swag/cmd/swag@v1.16.6 init -g cmd/server/main.go` 重新生成接口文档。运行 `go test ./cmd/server` 核对 Gin 路由与 Swagger 的方法和路径。
+- `node_modules/`、`dist/`、`tmp/` 与本地环境配置不入库；前端依赖使用 `npm ci` 重建，前端构建产物使用 `npm run build` 生成。
 
 ## License
 

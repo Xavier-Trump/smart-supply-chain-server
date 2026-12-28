@@ -1,0 +1,10 @@
+{
+  "bodyFont": "Inter, \"Microsoft YaHei\", sans-serif",
+  "bodyColor": "rgb(36, 59, 57)",
+  "bodyBackground": "rgba(0, 0, 0, 0)",
+  "sidebarBackground": "rgb(22, 53, 54)",
+  "sidebarColor": "rgb(36, 59, 57)",
+  "headerBackground": "rgb(255, 255, 255)",
+  "panelBackground": null,
+  "panelBorder": null
+}

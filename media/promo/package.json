@@ -1,0 +1,22 @@
+{
+  "name": "smart-supply-chain-shotcraft-film",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "remotion studio src/index.ts",
+    "render": "remotion render src/index.ts SupplyChainPromo out/promo.mp4 --concurrency=4 --crf=18 --audio-bitrate=320k",
+    "render:nobgm": "remotion render src/index.ts SupplyChainPromo out/promo-nobgm.mp4 --props=props-nobgm.json --concurrency=4 --crf=18 --audio-bitrate=320k",
+    "still": "remotion still src/index.ts SupplyChainPromo",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.484",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
+    "remotion": "4.0.484"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.17",
+    "typescript": "6.0.3"
+  }
+}

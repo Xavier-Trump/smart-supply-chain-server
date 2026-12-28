@@ -1,3 +1,5 @@
+//go:build integration
+
 // user_repository_test.go — 集成测试，验证 List 查询的 SQL 语句
 package repository_test
 

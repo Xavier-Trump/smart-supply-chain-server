@@ -1,0 +1,7 @@
+node_modules/
+out/
+build/
+__pycache__/
+*.pyc
+public/audio/bgm.wav
+public/audio/voice-mix.wav

@@ -32,11 +32,9 @@ func SeedEmpty(db *gorm.DB, password string) error {
 		if err := tx.Create(&admin).Error; err != nil {
 			return err
 		}
-		scripts := []string{
-			"day4_dev_seed.sql", "day12_form_menu.sql", "day13_dept_menu.sql", "day13_post_menu.sql",
-			"day13_dict_menu.sql", "day13_dict_seed.sql", "day13_system_menu.sql", "day14_flow_menu.sql",
-			"day14_catalog_menu.sql", "day18_excel_menu.sql", "day19_monitor_menu.sql", "day20_gen_menu.sql",
-			"user_reset_pwd_menu.sql",
+		scripts, err := seedScriptNames("sql")
+		if err != nil {
+			return err
 		}
 		for _, name := range scripts {
 			script, err := os.ReadFile("sql/" + name)
@@ -65,4 +63,29 @@ func SeedEmpty(db *gorm.DB, password string) error {
 		}
 		return nil
 	})
+}
+
+func seedScriptNames(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, fmt.Errorf("读取初始化脚本目录失败: %w", err)
+	}
+	scripts := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".sql") {
+			continue
+		}
+		if len(name) < 5 || name[3] != '_' ||
+			name[0] < '0' || name[0] > '9' ||
+			name[1] < '0' || name[1] > '9' ||
+			name[2] < '0' || name[2] > '9' {
+			return nil, fmt.Errorf("初始化脚本 %s 必须以三位数字和下划线开头", name)
+		}
+		scripts = append(scripts, name)
+	}
+	if len(scripts) == 0 {
+		return nil, fmt.Errorf("初始化脚本目录 %s 中没有 SQL 文件", dir)
+	}
+	return scripts, nil
 }

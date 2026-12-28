@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>智慧供应链管理系统 · video-shotcraft styleframe</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: #dfe8e5; color: #163536; font-family: "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; }
+    .frame { width: 1920px; height: 1080px; position: relative; overflow: hidden; }
+    .mono { font-family: "Bahnschrift", "Microsoft YaHei", sans-serif; font-variant-numeric: tabular-nums; }
+    .dog { width: 100%; height: 100%; object-fit: contain; }
+
+    /* ── Frame A · Opening hero ───────────────────────────── */
+    .hero { background: #0b2d2e; color: #f8fbfa; }
+    .hero .bg { position: absolute; inset: 0; background:
+      radial-gradient(900px 640px at 72% 42%, rgba(37,183,163,.24), transparent 68%),
+      radial-gradient(640px 520px at 88% 72%, rgba(247,183,51,.12), transparent 72%),
+      linear-gradient(145deg, #0d3535 0%, #092526 58%, #071e20 100%); }
+    .hero .grid { position: absolute; inset: 0; opacity: .22;
+      background-image: radial-gradient(rgba(190,226,217,.42) 1.2px, transparent 1.4px);
+      background-size: 44px 44px; mask-image: radial-gradient(ellipse 78% 76% at 55% 48%, #000 20%, transparent 88%); }
+    .hero .brand { position: absolute; left: 110px; top: 76px; display: flex; align-items: center; gap: 22px; }
+    .hero .logo { width: 90px; height: 90px; border-radius: 24px; background: #f7c43b; padding: 10px; box-shadow: 0 16px 40px rgba(0,0,0,.25); }
+    .hero .brand-cn { font-size: 32px; line-height: 1.1; font-weight: 800; letter-spacing: .04em; }
+    .hero .brand-en { margin-top: 9px; font-size: 16px; letter-spacing: .2em; color: #9fcac2; }
+    .hero .index { position: absolute; right: 112px; top: 84px; text-align: right; color: #86b8af; font-size: 18px; letter-spacing: .16em; }
+    .hero .index b { display: block; color: #f7c43b; font-size: 34px; letter-spacing: .08em; margin-bottom: 6px; }
+    .hero .spot { position: absolute; width: 1040px; height: 560px; left: 480px; top: 276px; border-radius: 80px;
+      background: radial-gradient(ellipse at 50% 48%, rgba(145,255,228,.20), rgba(45,176,155,.09) 48%, transparent 72%); filter: blur(14px); }
+    .hero .card { position: absolute; left: 410px; top: 292px; width: 1120px; height: 520px; border-radius: 34px; padding: 48px 54px;
+      background: linear-gradient(155deg, rgba(250,255,253,.985), rgba(233,246,242,.97));
+      color: #163536; border: 2px solid rgba(255,255,255,.86);
+      box-shadow: 0 32px 110px rgba(0,10,12,.46), 0 0 0 1px rgba(64,156,139,.14), inset 0 2px 0 #fff; }
+    .hero .kicker { display: flex; align-items: center; gap: 16px; color: #13786b; font-size: 24px; font-weight: 700; letter-spacing: .06em; }
+    .hero .dot { width: 13px; height: 13px; border-radius: 50%; background: #ee984b; box-shadow: 0 0 0 8px rgba(238,152,75,.14); }
+    .hero h1 { margin: 28px 0 0; font-size: 68px; line-height: 1.15; letter-spacing: -.025em; font-weight: 800; }
+    .hero .meta { margin-top: 42px; display: grid; grid-template-columns: 1.15fr .85fr; gap: 28px; }
+    .hero .field { height: 132px; border-radius: 22px; padding: 22px 28px; background: #fff; border: 1.5px solid #d8e8e3; box-shadow: 0 12px 28px rgba(18,74,67,.07); }
+    .hero .field small { display: block; font-size: 20px; color: #6a817e; letter-spacing: .06em; }
+    .hero .field strong { display: block; margin-top: 8px; font-size: 48px; line-height: 1; color: #153e39; }
+    .hero .field.gold strong { color: #b36a13; }
+    .hero .tag { display: inline-flex; margin-top: 30px; align-items: center; gap: 12px; padding: 10px 18px; border-radius: 999px; background: #e6f4f0; color: #126d62; font-size: 22px; font-weight: 700; }
+    .hero .tag i { width: 10px; height: 10px; border-radius: 50%; background: #168372; }
+    .hero .side-note { position: absolute; left: 1548px; top: 496px; width: 210px; color: #a3cec6; font-size: 20px; line-height: 1.8; }
+    .hero .side-note b { color: #f7c43b; }
+
+    /* ── Frame B · 24-entry board ─────────────────────────── */
+    .menu { background: #f1f6f4; color: #163536; }
+    .menu .wash { position: absolute; inset: 0; background:
+      radial-gradient(760px 480px at 8% 10%, rgba(38,172,149,.12), transparent 70%),
+      radial-gradient(720px 560px at 96% 92%, rgba(247,183,51,.12), transparent 70%); }
+    .menu .grid { position: absolute; inset: 0; opacity: .55;
+      background-image: linear-gradient(#dbe8e4 1px, transparent 1px), linear-gradient(90deg, #dbe8e4 1px, transparent 1px);
+      background-size: 64px 64px; mask-image: linear-gradient(180deg, #000, transparent 82%); }
+    .menu header { position: absolute; left: 92px; top: 62px; right: 92px; display: flex; align-items: flex-end; justify-content: space-between; }
+    .menu .eyebrow { color: #13786b; font-size: 22px; font-weight: 800; letter-spacing: .12em; }
+    .menu h2 { margin: 16px 0 0; font-size: 76px; line-height: 1.1; letter-spacing: -.045em; font-weight: 850; }
+    .menu h2 em { font-style: normal; color: #13786b; }
+    .menu .summary { margin-bottom: 8px; text-align: right; }
+    .menu .summary strong { font-size: 68px; color: #13786b; line-height: 1; }
+    .menu .summary span { display: block; color: #607774; font-size: 21px; margin-top: 8px; }
+    .menu .cols { position: absolute; left: 92px; right: 92px; top: 250px; display: grid; grid-template-columns: 1fr 1fr .72fr 1fr; gap: 24px; }
+    .menu .col { min-height: 724px; border-radius: 28px; overflow: hidden; background: #fff; border: 1.5px solid #d5e4df; box-shadow: 0 20px 55px rgba(23,75,67,.11); }
+    .menu .col.active { border-color: #13786b; box-shadow: 0 24px 64px rgba(18,120,107,.19); }
+    .menu .col-head { height: 102px; padding: 0 28px; display: flex; align-items: center; background: #163536; color: #fff; }
+    .menu .col.active .col-head { background: linear-gradient(135deg, #13786b, #0f5c54); }
+    .menu .col-icon { width: 52px; height: 52px; border-radius: 15px; margin-right: 18px; background: rgba(255,255,255,.12); display: grid; place-items: center; }
+    .menu .col-head strong { display: block; font-size: 34px; line-height: 1; }
+    .menu .col-head small { display: block; margin-top: 10px; color: #b7d3ce; font-size: 15px; letter-spacing: .12em; }
+    .menu .count { margin-left: auto; min-width: 56px; height: 48px; border-radius: 16px; background: #f7c43b; color: #183b36; display: grid; place-items: center; font-size: 28px; font-weight: 800; }
+    .menu .items { padding: 20px 18px; display: grid; gap: 7px; }
+    .menu .item { height: 61px; border-radius: 15px; display: flex; align-items: center; padding: 0 16px; background: #f7faf9; border: 1px solid #e0ece8; }
+    .menu .item.selected { background: #e5f5f1; border-color: #52ad9d; }
+    .menu .num { width: 42px; color: #83a09b; font-size: 20px; font-weight: 700; }
+    .menu .item span:last-child { color: #24443f; font-size: 28px; font-weight: 650; }
+    .menu .item.selected span:last-child { color: #0e6c61; }
+    /* 流程管理与其余三列一致，保持单列纵向菜单 */
+    .menu .foot { position: absolute; left: 94px; right: 94px; bottom: 34px; display: flex; justify-content: space-between; color: #5e7773; font-size: 20px; }
+    .menu .foot b { color: #13786b; }
+
+    /* ── Frame C · Parallel approval ──────────────────────── */
+    .flow { background: #092829; color: #f5fbf9; }
+    .flow .bg { position: absolute; inset: 0; background:
+      radial-gradient(800px 520px at 74% 40%, rgba(40,190,164,.20), transparent 70%),
+      radial-gradient(620px 440px at 18% 80%, rgba(247,183,51,.11), transparent 72%),
+      linear-gradient(150deg, #0d3434, #082425 68%, #061c1d); }
+    .flow .grid { position: absolute; inset: 0; opacity: .3;
+      background-image: radial-gradient(rgba(178,224,215,.38) 1.2px, transparent 1.4px); background-size: 42px 42px;
+      mask-image: radial-gradient(ellipse 82% 78% at 52% 52%, #000, transparent 90%); }
+    .flow header { position: absolute; left: 102px; top: 74px; right: 102px; display: flex; justify-content: space-between; align-items: flex-start; }
+    .flow .eyebrow { color: #77cfc0; font-size: 22px; font-weight: 700; letter-spacing: .14em; }
+    .flow h2 { margin: 18px 0 0; max-width: 1320px; font-size: 66px; line-height: 1.16; letter-spacing: -.03em; font-weight: 820; }
+    .flow h2 em { font-style: normal; color: #f7c43b; }
+    .flow .brand { display: flex; align-items: center; gap: 12px; color: #b9d9d3; font-size: 20px; }
+    .flow .brand .logo { width: 46px; height: 46px; }
+    .flow .canvas { position: absolute; left: 92px; right: 92px; top: 300px; height: 600px; border-radius: 34px; background: rgba(248,253,252,.985); color: #183e3a; border: 1px solid rgba(255,255,255,.65); box-shadow: 0 36px 110px rgba(0,10,11,.46); }
+    .flow .canvas .head { position: absolute; left: 38px; right: 38px; top: 28px; height: 54px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #dce9e5; padding-bottom: 18px; }
+    .flow .canvas .head b { font-size: 26px; color: #1b403c; }
+    .flow .legend { display: flex; gap: 26px; color: #617b77; font-size: 19px; }
+    .flow .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 8px; }
+    .flow .lanes { position: absolute; inset: 94px 56px 42px; }
+    .node { position: absolute; height: 104px; min-width: 208px; border-radius: 23px; padding: 0 20px; display: flex; align-items: center; gap: 14px; background: #fff; border: 3px solid #a9bcb8; box-shadow: 0 14px 32px rgba(20,67,61,.10); }
+    .node .ico { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 50%; display: grid; place-items: center; background: #edf3f1; color: #627c77; font-size: 23px; font-weight: 800; }
+    .node strong { display: block; font-size: 30px; line-height: 1.15; white-space: nowrap; }
+    .node small { display: block; margin-top: 6px; font-size: 18px; color: #6d8581; white-space: nowrap; }
+    .node.done { border-color: #178475; background: #e8f7f3; color: #105f55; }
+    .node.done .ico { background: #168372; color: #fff; }
+    .node.active { border-color: #e47f32; background: #fff2e6; color: #8d430b; box-shadow: 0 14px 34px rgba(228,127,50,.20); }
+    .node.active .ico { background: #e47f32; color: #fff; }
+    .node.wait { border-style: dashed; background: #f7faf9; color: #687f7b; }
+    .gateway { position: absolute; width: 58px; height: 58px; transform: rotate(45deg); border-radius: 10px; background: #fff; border: 3px solid #168372; display: grid; place-items: center; box-shadow: 0 8px 22px rgba(20,67,61,.10); }
+    .gateway span { transform: rotate(-45deg); font-size: 28px; font-weight: 800; color: #126e61; }
+    .gateway.waiting { border-color: #9eb2ae; }
+    .gateway.waiting span { color: #79928d; }
+    .flow svg.wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+    .flow .card-note { position: absolute; left: 110px; top: 936px; display: flex; gap: 22px; align-items: center; }
+    .flow .note { height: 58px; padding: 0 24px; border-radius: 18px; display: flex; align-items: center; gap: 12px; background: rgba(255,255,255,.075); border: 1px solid rgba(182,224,216,.17); color: #c6e1dc; font-size: 22px; }
+    .flow .note b { color: #f7c43b; }
+  </style>
+</head>
+<body>
+  <section class="frame hero" id="frame-a">
+    <div class="bg"></div><div class="grid"></div>
+    <div class="brand">
+      <div class="logo"><img class="dog" src="../public/textures/live/brand-logo.svg" alt="品牌小狗标志" /></div>
+      <div><div class="brand-cn">智慧供应链</div><div class="brand-en">SMART SUPPLY CHAIN</div></div>
+    </div>
+    <div class="index mono"><b>REQ · 016</b>PROCUREMENT REQUEST</div>
+    <div class="spot"></div>
+    <div class="card">
+      <div class="kicker"><span class="dot"></span>华东仓 · 采购申请</div>
+      <h1>16 台手持式条码扫描器</h1>
+      <div class="meta">
+        <div class="field"><small>采购数量</small><strong class="mono">16 <span style="font-size:28px">台</span></strong></div>
+        <div class="field gold"><small>预算金额</small><strong class="mono">¥ 12,800</strong></div>
+      </div>
+      <div class="tag"><i></i>仓储设备补充 · 采购申请待追踪</div>
+    </div>
+    <div class="side-note">一笔申请<br /><b>如何走到审批终点？</b></div>
+  </section>
+
+  <section class="frame menu" id="frame-b">
+    <div class="wash"></div><div class="grid"></div>
+    <header>
+      <div><div class="eyebrow">FUNCTION MAP · 功能全景</div><h2><em>4</em> 大模块 · <em>24</em> 个功能入口</h2></div>
+      <div class="summary"><strong class="mono">4 × 24</strong><span>左侧菜单完整展开，所见即可达</span></div>
+    </header>
+    <div class="cols">
+      <div class="col">
+        <div class="col-head"><div class="col-icon">⚙</div><div><strong>系统管理</strong><small>SYSTEM</small></div><div class="count mono">8</div></div>
+        <div class="items">
+          <div class="item"><span class="num mono">01</span><span>用户管理</span></div>
+          <div class="item"><span class="num mono">02</span><span>角色管理</span></div>
+          <div class="item"><span class="num mono">03</span><span>菜单管理</span></div>
+          <div class="item"><span class="num mono">04</span><span>部门管理</span></div>
+          <div class="item"><span class="num mono">05</span><span>岗位管理</span></div>
+          <div class="item"><span class="num mono">06</span><span>字典管理</span></div>
+          <div class="item"><span class="num mono">07</span><span>参数设置</span></div>
+          <div class="item"><span class="num mono">08</span><span>通知公告</span></div>
+        </div>
+      </div>
+      <div class="col">
+        <div class="col-head"><div class="col-icon">◉</div><div><strong>系统监控</strong><small>MONITOR</small></div><div class="count mono">7</div></div>
+        <div class="items">
+          <div class="item"><span class="num mono">09</span><span>在线用户</span></div>
+          <div class="item"><span class="num mono">10</span><span>操作日志</span></div>
+          <div class="item"><span class="num mono">11</span><span>登录日志</span></div>
+          <div class="item"><span class="num mono">12</span><span>服务器监控</span></div>
+          <div class="item"><span class="num mono">13</span><span>缓存管理</span></div>
+          <div class="item"><span class="num mono">14</span><span>定时任务</span></div>
+          <div class="item"><span class="num mono">15</span><span>任务日志</span></div>
+        </div>
+      </div>
+      <div class="col">
+        <div class="col-head"><div class="col-icon">{ }</div><div><strong>系统工具</strong><small>TOOL</small></div><div class="count mono">1</div></div>
+        <div class="items"><div class="item"><span class="num mono">16</span><span>代码生成</span></div></div>
+      </div>
+      <div class="col active">
+        <div class="col-head"><div class="col-icon">⌁</div><div><strong>流程管理</strong><small>FLOWABLE</small></div><div class="count mono">8</div></div>
+        <div class="items">
+          <div class="item"><span class="num mono">17</span><span>表单管理</span></div>
+          <div class="item selected"><span class="num mono">18</span><span>流程定义</span></div>
+          <div class="item"><span class="num mono">19</span><span>发起流程</span></div>
+          <div class="item"><span class="num mono">20</span><span>我的待办</span></div>
+          <div class="item"><span class="num mono">21</span><span>我的已办</span></div>
+          <div class="item"><span class="num mono">22</span><span>我发起的</span></div>
+          <div class="item"><span class="num mono">23</span><span>流程表达式</span></div>
+          <div class="item"><span class="num mono">24</span><span>流程监听器</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="foot"><span>从权限管理、系统监控，到代码生成和流程管理</span><span><b>24</b> 个可见功能入口 · 全部真实菜单</span></div>
+  </section>
+
+  <section class="frame flow" id="frame-c">
+    <div class="bg"></div><div class="grid"></div>
+    <header>
+      <div><div class="eyebrow">流程定义 · PARALLEL GATEWAY</div><h2>并行审批：同级部门<em>全部通过</em>，才继续放行</h2></div>
+      <div class="brand"><div class="logo"><img class="dog" src="../public/textures/live/brand-logo.svg" alt="" /></div>智慧供应链管理系统</div>
+    </header>
+    <div class="canvas">
+      <div class="head"><b>采购申请审批 · 华东仓扫码设备</b><div class="legend"><span><i style="background:#168372"></i>已通过</span><span><i style="background:#e47f32"></i>办理中</span><span><i style="background:#9eb2ae"></i>等待汇合</span></div></div>
+      <div class="lanes">
+        <svg class="wires" viewBox="0 0 1590 480" preserveAspectRatio="none">
+          <defs><marker id="arr" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6" fill="none" stroke="#7e9994" stroke-width="1.5"/></marker></defs>
+          <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M350 236 H389" stroke="#148173" stroke-width="5"/>
+            <path d="M471 236 H545" stroke="#148173" stroke-width="5"/>
+            <path d="M545 236 V138 H620" stroke="#168372" stroke-width="5"/>
+            <path d="M545 236 V390 H620" stroke="#d27b34" stroke-width="5"/>
+            <path d="M930 138 H1015 V236" stroke="#168372" stroke-width="5"/>
+            <path d="M930 390 H1015 V236" stroke="#9eb2ae" stroke-width="5" stroke-dasharray="10 12"/>
+            <path d="M1015 236 H1034" stroke="#9eb2ae" stroke-width="5" stroke-dasharray="10 12"/>
+            <path d="M1116 236 H1210" stroke="#9eb2ae" stroke-width="5" stroke-dasharray="10 12"/>
+          </g>
+        </svg>
+        <div class="node done" style="left:80px; top:184px; width:270px"><div class="ico">✓</div><div><strong>部门审批</strong><small>仓储部 · 已通过</small></div></div>
+        <div class="gateway" style="left:401px; top:206px"><span>+</span></div>
+        <div class="node done" style="left:620px; top:86px; width:310px"><div class="ico">✓</div><div><strong>财务核算</strong><small>预算核对 · 已通过</small></div></div>
+        <div class="node active" style="left:620px; top:338px; width:310px"><div class="ico">●</div><div><strong>采购复核</strong><small>设备需求 · 同步办理</small></div></div>
+        <div class="gateway waiting" style="left:1046px; top:206px"><span>+</span></div>
+        <div class="node wait" style="left:1210px; top:184px; width:290px"><div class="ico">⌛</div><div><strong>审批完成</strong><small>等待全部通过</small></div></div>
+      </div>
+    </div>
+    <div class="card-note">
+      <div class="note"><b>并行</b>财务核算与采购复核同时推进</div>
+      <div class="note"><b>放行条件</b>同级部门全部通过后汇合</div>
+    </div>
+  </section>
+</body>
+</html>

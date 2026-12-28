@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn" targetNamespace="http://example.com/ssc">
+  <process id="purchase_apply" name="采购申请审批" isExecutable="true">
+    <startEvent id="start" name="提交申请"/>
+    <userTask id="department" name="部门审批" flowable:assignee="1" flowable:userType="assignee" flowable:dataType="fixed"/>
+    <parallelGateway id="split" name="并行审核"/>
+    <userTask id="budget" name="财务核算" flowable:assignee="1" flowable:userType="assignee" flowable:dataType="fixed"/>
+    <userTask id="purchase" name="采购复核" flowable:assignee="1" flowable:userType="assignee" flowable:dataType="fixed"/>
+    <parallelGateway id="merge" name="审批汇合"/>
+    <endEvent id="end" name="审批完成"/>
+    <sequenceFlow id="s1" sourceRef="start" targetRef="department"/>
+    <sequenceFlow id="s2" sourceRef="department" targetRef="split"/>
+    <sequenceFlow id="s3" sourceRef="split" targetRef="budget"/>
+    <sequenceFlow id="s4" sourceRef="split" targetRef="purchase"/>
+    <sequenceFlow id="s5" sourceRef="budget" targetRef="merge"/>
+    <sequenceFlow id="s6" sourceRef="purchase" targetRef="merge"/>
+    <sequenceFlow id="s7" sourceRef="merge" targetRef="end"/>
+  </process>
+</definitions>
