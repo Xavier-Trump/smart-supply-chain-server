@@ -45,13 +45,13 @@
 
 ### 产品宣传片
 
-当前推荐 **V2 静默配乐版**：42 秒、无旁白、House 配乐驱动，成片与质检证据归档在 [GitHub Release · promo-v2-2026.12.29](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/tag/promo-v2-2026.12.29)。
+推荐观看 42 秒无旁白版，采用 House 配乐。成片与质检证据见 [智慧供应链管理系统 V1 宣传片](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/tag/promo-v2-2026.12.29)。
 
-- V2 成片：[带 BGM 版](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/download/promo-v2-2026.12.29/promo.mp4) · [无 BGM 版](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/download/promo-v2-2026.12.29/promo-nobgm.mp4)
-- V2 文档与证据：[设计规范](media/promo-v2/docs/DESIGN_SPEC.md) · [QA 报告](media/promo-v2/docs/QA_REPORT.md) · [修复后独立复核](media/promo-v2/docs/final-review.md) · [QA 证据包](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/download/promo-v2-2026.12.29/promo-v2-qa-evidence.zip)
-- V2 源码与脚本：[media/promo-v2](media/promo-v2) · [本地说明](media/promo-v2/README.md)
+- V1 成片：[带 BGM 版](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/download/promo-v2-2026.12.29/promo.mp4) · [无 BGM 版](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/download/promo-v2-2026.12.29/promo-nobgm.mp4)
+- V1 文档与证据：[设计规范](media/promo-v2/docs/DESIGN_SPEC.md) · [QA 报告](media/promo-v2/docs/QA_REPORT.md) · [修复后独立复核](media/promo-v2/docs/final-review.md) · [QA 证据包](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/download/promo-v2-2026.12.29/promo-v2-qa-evidence.zip)
+- V1 源码与脚本：[media/promo-v2](media/promo-v2) · [本地说明](media/promo-v2/README.md)
 
-原 V1 配音版保留在 [GitHub Release · promo-2026.12.29](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/tag/promo-2026.12.29) 与 [media/promo](media/promo)。仓库只保留轻量源码与制作资产，不提交 `node_modules/`、`build/`、`out/` 成片及渲染缓存。
+46 秒配音版含九句旁白，见 [旧版产品宣传片（2026-12-29）](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/tag/promo-2026.12.29) 与 [media/promo](media/promo)。仓库只保留轻量源码与制作资产，不提交 `node_modules/`、`build/`、`out/` 成片及渲染缓存。
 
 ## 核心特性
 
@@ -171,8 +171,8 @@ flowchart TB
 │   └── utils/                  工具函数与类型转换
 ├── docs/                       接口文档、使用说明与 reports/ 历史测试报告
 ├── media/
-│   ├── promo/                  V1 配音版宣传片源码与文档
-│   └── promo-v2/               V2 静默配乐版宣传片源码、脚本与质检记录
+│   ├── promo/                  旧版产品宣传片源码与文档（配音版）
+│   └── promo-v2/               V1 宣传片源码、脚本与质检记录（无旁白版）
 ├── sql/                        按数字前缀排序的初始化脚本
 ├── smart-supply-chain-ui/      Vue 3 前端工程
 ├── docker-compose.yml          MariaDB + Redis 开发环境

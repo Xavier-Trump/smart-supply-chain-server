@@ -131,7 +131,7 @@ const shot = <T extends Record<string, unknown>>(
 });
 
 export const WORKBENCH = {
-  name: '智慧供应链管理系统 · 静默配乐版 V2',
+  name: '智慧供应链管理系统 V1 宣传片',
   fps: FPS,
   width: WIDTH,
   height: HEIGHT,

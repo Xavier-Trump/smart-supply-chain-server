@@ -1,6 +1,6 @@
-# 智慧供应链管理系统产品宣传片
+# 旧版产品宣传片（2026-12-29）
 
-本目录保存 46 秒产品宣传片的轻量 Remotion 工程、脚本、配音字幕与质检记录。最终成片及渲染质检产物归档在 [GitHub Release](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/tag/promo-2026.12.29)，仓库不保存 `out/` 成片、渲染结果或生成的混音 WAV。渲染入口为 `src/index.ts`，Composition ID 为 `SupplyChainPromo`。
+本目录保存 46 秒旧版配音宣传片的轻量 Remotion 工程、脚本、配音字幕与质检记录。最终成片及渲染质检产物归档在 [GitHub Release](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/tag/promo-2026.12.29)，仓库不保存 `out/` 成片、渲染结果或生成的混音 WAV。渲染入口为 `src/index.ts`，Composition ID 为 `SupplyChainPromo`。
 
 ## 成片
 

@@ -183,7 +183,7 @@ const shot = <T extends Record<string, unknown>>(
 });
 
 export const WORKBENCH = {
-  name: '智慧供应链管理系统 · 产品功能宣传片',
+  name: '旧版产品宣传片（2026-12-29）',
   fps: FPS,
   width: WIDTH,
   height: HEIGHT,

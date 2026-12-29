@@ -1,4 +1,4 @@
-# 智慧供应链管理系统 · video-shotcraft 设计 Spec
+# 旧版产品宣传片 · video-shotcraft 设计 Spec
 
 ## 0. 创作模式与边界
 

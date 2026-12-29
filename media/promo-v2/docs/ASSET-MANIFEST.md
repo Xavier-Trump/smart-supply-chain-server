@@ -3,7 +3,7 @@
 ## 产品界面
 
 - 来源：`smart-supply-chain-server` 本地演示环境，固定脱敏演示数据。
-- 采集脚本：`scripts/capture_ui.py`（由 V1 已验收脚本复用）。
+- 采集脚本：`scripts/capture_ui.py`（复用旧版已验收的脚本）。
 - 素材目录：`public/textures/live/`。
 
 | 文件 | 用途 |

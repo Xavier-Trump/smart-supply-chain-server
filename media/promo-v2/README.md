@@ -1,4 +1,4 @@
-# 智慧供应链管理系统 · 静默配乐版 V2
+# 智慧供应链管理系统 V1 宣传片
 
 本目录是面向产品主页与作品集的 42 秒无旁白宣传片工程。全片由 129.99 BPM House 配乐与 18 条克制 SFX 驱动，使用真实产品截图、独立时间线与 Remotion 工作台清单制作。
 
@@ -6,19 +6,19 @@
 
 | 文件 | 说明 |
 |---|---|
-| [out/promo.mp4](out/promo.mp4) · [Release 下载](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/download/promo-v2-2026.12.29/promo.mp4) | 带 BGM 主版本，含 18 条音效，无旁白 |
-| [out/promo-nobgm.mp4](out/promo-nobgm.mp4) · [Release 下载](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/download/promo-v2-2026.12.29/promo-nobgm.mp4) | 无 BGM 版，仅保留 18 条音效，复用主版本视频流 |
-| [out/qa-final/SupplyChainPromoV2.png](out/qa-final/SupplyChainPromoV2.png) · [Release 下载](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/download/promo-v2-2026.12.29/SupplyChainPromoV2.png) | 封面静帧 |
-| [out/qa-final](out/qa-final) · [证据包](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/download/promo-v2-2026.12.29/promo-v2-qa-evidence.zip) | 抽帧、接触表、音频报告、拍点回测、哈希与工作台校验结果 |
+| [promo.mp4](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/download/promo-v2-2026.12.29/promo.mp4) | 带 BGM 主版本，含 18 条音效，无旁白 |
+| [promo-nobgm.mp4](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/download/promo-v2-2026.12.29/promo-nobgm.mp4) | 无 BGM 版，仅保留 18 条音效，复用主版本视频流 |
+| [SupplyChainPromoV2.png](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/download/promo-v2-2026.12.29/SupplyChainPromoV2.png) | 封面静帧 |
+| [promo-v2-qa-evidence.zip](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/download/promo-v2-2026.12.29/promo-v2-qa-evidence.zip) | 抽帧、接触表、音频报告、拍点回测、哈希与工作台校验结果 |
 
-成片与质检证据已归档在 [GitHub Release · promo-v2-2026.12.29](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/tag/promo-v2-2026.12.29)；仓库只保留轻量源码与制作资产。
+成片与质检证据已归档在 [智慧供应链管理系统 V1 宣传片](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/tag/promo-v2-2026.12.29)；仓库只保留轻量源码与制作资产。
 
 规格：1920×1080、30 fps、1260 帧、42.048 秒、H.264 High + AAC 48 kHz 双声道。
 
 ## 本地运行
 
 ```powershell
-cd E:\smart-supply-chain-server\media\promo-v2
+cd media/promo-v2
 npm ci
 npm run typecheck
 npm run bundle
