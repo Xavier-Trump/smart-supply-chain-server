@@ -17,4 +17,4 @@
 
 ## 附件
 
-- `promo-v2-qa-evidence.zip`：最终抽帧、接触表、480px 可读性图、音频与拍点报告、哈希、工作台校验、设计文档与终检报告。
+- [V1 质检证据包](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/download/promo-v2-2026.12.29/promo-v2-qa-evidence.zip)：最终抽帧、接触表、480px 可读性图、音频与拍点报告、哈希、工作台校验、设计文档与终检报告。

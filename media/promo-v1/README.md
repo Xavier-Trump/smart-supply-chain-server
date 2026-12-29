@@ -8,8 +8,8 @@
 |---|---|
 | [promo.mp4](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/download/promo-v2-2026.12.29/promo.mp4) | 带 BGM 主版本，含 18 条音效，无旁白 |
 | [promo-nobgm.mp4](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/download/promo-v2-2026.12.29/promo-nobgm.mp4) | 无 BGM 版，仅保留 18 条音效，复用主版本视频流 |
-| [SupplyChainPromoV2.png](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/download/promo-v2-2026.12.29/SupplyChainPromoV2.png) | 封面静帧 |
-| [promo-v2-qa-evidence.zip](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/download/promo-v2-2026.12.29/promo-v2-qa-evidence.zip) | 抽帧、接触表、音频报告、拍点回测、哈希与工作台校验结果 |
+| [V1 封面静帧](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/download/promo-v2-2026.12.29/SupplyChainPromoV2.png) | 封面静帧 |
+| [V1 质检证据包](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/download/promo-v2-2026.12.29/promo-v2-qa-evidence.zip) | 抽帧、接触表、音频报告、拍点回测、哈希与工作台校验结果 |
 
 成片与质检证据已归档在 [智慧供应链管理系统 V1 宣传片](https://github.com/Xavier-Trump/smart-supply-chain-server/releases/tag/promo-v2-2026.12.29)；仓库只保留轻量源码与制作资产。
 
@@ -18,7 +18,7 @@
 ## 本地运行
 
 ```powershell
-cd media/promo-v2
+cd media/promo-v1
 npm ci
 npm run typecheck
 npm run bundle
@@ -29,7 +29,7 @@ npm run render:nobgm
 生成静帧：
 
 ```powershell
-npm run still -- out/qa-final/SupplyChainPromoV2.png --frame=160
+npm run still -- out/qa-final/SupplyChainPromoV1.png --frame=160
 ```
 
 ## 工程结构
