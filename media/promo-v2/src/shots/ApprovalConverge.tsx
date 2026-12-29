@@ -550,8 +550,8 @@ export const ApprovalConverge: React.FC<Partial<ApprovalConvergeProps>> = ({
                 const pt = geom.pointAt(converge);
                 const size =
                   converge < 0.75
-                    ? lerp(converge / 0.75, NODE_SIZE, 18)
-                    : lerp((converge - 0.75) / 0.25, 18, 0);
+                    ? lerp(NODE_SIZE, 18, converge / 0.75)
+                    : lerp(18, 0, (converge - 0.75) / 0.25);
                 if (size <= 0.15) return null;
                 const color = mixHex('#607c77', GREEN_DARK, clamp01(converge));
                 const visual = Math.max(0.1, size);
@@ -669,12 +669,12 @@ export const ApprovalConverge: React.FC<Partial<ApprovalConvergeProps>> = ({
           <div
             style={{
               position: 'absolute',
-              left: HUB_X - lerp(ripple, 82, 165),
-              top: HUB_Y - lerp(ripple, 82, 165),
-              width: lerp(ripple, 164, 330),
-              height: lerp(ripple, 164, 330),
+              left: HUB_X - lerp(82, 165, ripple),
+              top: HUB_Y - lerp(82, 165, ripple),
+              width: lerp(164, 330, ripple),
+              height: lerp(164, 330, ripple),
               borderRadius: '50%',
-              border: `${lerp(ripple, 3, 0.7).toFixed(2)}px solid ${alpha(GREEN, 0.6 * (1 - ripple))}`,
+              border: `${lerp(3, 0.7, ripple).toFixed(2)}px solid ${alpha(GREEN, 0.6 * (1 - ripple))}`,
               zIndex: 9,
             }}
           />

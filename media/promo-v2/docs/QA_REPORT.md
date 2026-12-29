@@ -6,12 +6,12 @@
 
 | 文件 | 说明 | 大小 | SHA-256 |
 |---|---|---:|---|
-| `out/promo.mp4` | 带 BGM，保留 18 条 SFX，无旁白 | 12,296,877 B | `12b9563dc8e2457d284ed6ac1184938e3e2cab41c88580eca9371e10aeecf9e3` |
-| `out/promo-nobgm.mp4` | 无 BGM，保留 18 条 SFX，无旁白 | 12,296,877 B | `c65fda5f371f080ce87748d720b4340247e8c05e21a6aa056ebed1c0ecf98fd9` |
+| `out/promo.mp4` | 带 BGM，保留 18 条 SFX，无旁白 | 12,034,504 B | `ef0707e1af6e992a0ddcf6cf265e189a42d14a8fa52f07362ce5bbdfc4cd8581` |
+| `out/promo-nobgm.mp4` | 无 BGM，保留 18 条 SFX，无旁白 | 12,034,504 B | `e83def5e841443feaf6f272d7aafbb26b8811da8002972ee5ea4e99e44a6748c` |
 
 - 规格：1920×1080、30 fps、1260 帧、42.048 秒、H.264 High + AAC-LC 48 kHz stereo。
 - 视频码率约 2005 kb/s，音频约 317 kb/s，容器总码率约 2329 kb/s。
-- 两版视频流 packet MD5 相同：`MD5=bf9f14a769b9584ab91816409c9b07a4`；解码后的 1260 帧 framemd5 全部一致。
+- 两版视频流 packet MD5 相同：`MD5=fc0f73e630d8b7e04b0734c756190983`；解码后的 1260 帧 framemd5 全部一致。
 - 无 BGM 版由带 BGM 版视频流与原始无 BGM 渲染的独立音轨无损 remux。
 - 原始证据：`out/qa-final/media-hashes.json`、`promo-video.framemd5`、`promo-nobgm-video.framemd5`。
 
@@ -47,6 +47,7 @@
 - 六镜结构：S1 聚光开场、S2 采购申请四行嵌入、S3 4 大模块 24 项功能、S4 真实流程图检视（自定义 `flow-path-inspection`，不冒称 Gallery 卡复刻）、S5 并行审批汇流、S6 发布会合影。
 - S3 功能数量核对：系统管理 8 + 系统监控 7 + 系统工具 1 + 流程管理 8 = 24；「流程管理」8 项保持单列，选中「流程定义」。
 - S5 业务时序：财务核算约 f851 通过，中心保持上锁并显示「等待采购复核 · 1 / 2」；采购复核约 f891 通过后显示「全部通过 · 汇合中」；四路汇流完成约 f943 后切换为「全部通过 · 汇合放行 / 审批完成」。
+- S5 汇流节点缩放已修复 `lerp` 参数顺序：f900 / f912 / f924 / f930 / f942 / f948 连续抽帧未见超大节点，四枚小节点按 50 → 18 → 0 沿真实曲线缩入汇合点；Workbench 实时预览与导出链路均复核。
 - 主标题、功能条目、镜头说明、审批状态、节点统计、品牌副行、署名与 CTA 均使用 32px 及以上字号；小于 32px 的文字限于装饰眉题、序号、顶部元信息、重复显示的申请编号缩略值（另有 43px 主行）与收尾缩略卡纹理。
 - 480px 宽缩小检查：`out/qa-final/480-*.png` 与 `mobile-480-check.png`。开场标题、24 项菜单、流程步骤、并行等待状态、收尾品牌与 GitHub 地址均可辨读。
 - 镜头落定窗口：
@@ -62,7 +63,7 @@
 
 - 工作台地址：`http://localhost:5198/?import=project`，通过 `video-shotcraft` 的 `open.mjs` 链接本工程。
 - 工作台检查：6 个镜头、1 条 BGM、18 条 SFX、0 个 console error、0 个 page error；见 `out/qa-final/workbench-check.json` 与 `docs/workbench-check.png`。
-- `parity.mjs` 检查 f170、f270、f450、f650、f880、f990、f1160、f1245 共 8 帧：全部 `0 / 2,073,600` 差异像素，最大通道差 `0`；见 `out/qa-final/parity.log`。
+- `parity.mjs` 检查全片关键帧并重点覆盖 S5 汇流中间态 f900 / f912 / f924 / f930 / f942 / f948：全部 `0 / 2,073,600` 差异像素，最大通道差 `0`；见 `out/qa-final/parity.log`。
 
 ## 6. 素材与数据边界
 
@@ -74,5 +75,5 @@
 ## 7. 验证边界
 
 - 音频未做人工盲听；自动化测量确认了电平、拍点、SFX 可恢复度与双版本差异，不等同于主观听感评审。
-- 画面质量通过最终编码抽帧、2×2 接触表、480px 缩小检查、逐帧哈希与工作台 parity 验证；没有对每一帧逐张肉眼检查，但每个镜头覆盖入场、动作峰值与落定状态。
+- 画面质量通过最终编码抽帧、接触表、480px 缩小检查、逐帧哈希与工作台 parity 验证；没有对每一帧逐张肉眼检查，但每个镜头覆盖入场、动作峰值与落定状态。交付后根据用户截图补查 S5 汇流中间帧，定位并修正了 `ApprovalConverge.tsx` 中节点与涟漪半径的 `lerp` 参数顺序，随后重渲终版并重新核验。
 - 修复前独立审查见 `docs/final-review-independent.md`；修复后独立复核见 `docs/final-review.md`，结论为通过客观项终检，A7 人工听审仍未完成并保留为“无法验证”。
